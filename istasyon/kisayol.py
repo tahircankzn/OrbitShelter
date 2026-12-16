@@ -56,3 +56,30 @@ def acilista_yaz(ac):
                 winreg.DeleteValue(k, RUN_AD)
             except FileNotFoundError:
                 pass
+
+
+def linux_masaustu():
+    """Linux uygulama menüsüne kullanıcıya ait XDG .desktop girdisi ekle."""
+    from pathlib import Path
+
+    def alinti(deger):
+        # Desktop Entry Exec kuralları: önce ayrılmış karakterleri, sonra genel kaçışları işle.
+        deger = str(deger).replace("%", "%%")
+        for c in ("\\", '"', "`", "$"):
+            deger = deger.replace(c, "\\" + c)
+        return '"' + deger.replace("\\", "\\\\") + '"'
+
+    xdg = os.environ.get("XDG_DATA_HOME", "")
+    kok = Path(xdg) if os.path.isabs(xdg) else Path.home() / ".local/share"
+    klasor = kok / "applications"
+    klasor.mkdir(parents=True, exist_ok=True)
+    giris = klasor / "orbitshelter.desktop"
+    komut = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, os.path.join(KOK, "masaustu.pyw")]
+    # Icon ve Path alanları birer düz dize; satır sonu ve ters eğik çizgiyi kaçır.
+    def deger(s):
+        return str(s).replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r")
+    giris.write_text("[Desktop Entry]\nType=Application\nName=OrbitShelter\n"
+                     "Comment=Amateur radio ground station\nExec=" + " ".join(alinti(p) for p in komut) +
+                     "\nIcon=" + deger(os.path.join(KOK, "arayuz", "simge.svg")) +
+                     "\nPath=" + deger(KOK) + "\nTerminal=false\nCategories=Utility;HamRadio;\n", encoding="utf-8")
+    return giris

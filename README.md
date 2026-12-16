@@ -1,8 +1,8 @@
 # OrbitShelter
 
 > 🇬🇧 A free, local ground-station app for radio amateurs: satellite tracking with Doppler, pass alarms,
-> live aircraft, logbook (ADIF), repeater guide, SSTV and APRS. Windows desktop app (Android app coming to Google Play).
-> Interface in Turkish and English. Your location and logbook never leave your computer.
+> live aircraft, logbook (ADIF), repeater guide, SSTV and APRS. Windows desktop app, preview Ubuntu desktop and browser support (Android app coming to Google Play).
+> Interface in Turkish and English. Logbook and precise station location are stored locally; optional online features use approximate locations.
 
 _(Eski adı: Yer İstasyonu)_
 
@@ -20,6 +20,30 @@ python -m venv .venv
 
 Pencere kapatılınca program saatin yanındaki simgede çalışmaya devam eder. Port 41710-41719 arasından
 seçilir, doluysa kendiliğinden değişir
+
+## Ubuntu / Linux (deneysel / preview)
+
+Ubuntu 24.04 LTS ve güncel Ubuntu sürümleri hedeflenir. Kurulum kaynak koddan yapılır; aşağıdaki komutları depo klasöründe çalıştırın.
+GTK/WebKit2 paketleri sistem Python'u ile kullanılır, bu yüzden sanal ortamı `/usr/bin/python3` ile oluşturun.
+
+Ubuntu 24.04 LTS and newer Ubuntu versions are the target; source installation only for now.
+
+```bash
+sudo apt update
+sudo apt install python3-venv python3-gi python3-gi-cairo gir1.2-gtk-3.0 gir1.2-webkit2-4.1 libportaudio2 libnotify-bin
+/usr/bin/python3 -m venv --system-site-packages .venv
+.venv/bin/python -m pip install -r requirements.txt
+bash OrbitShelter.sh
+```
+
+- **Masaüstü / desktop:** GTK üzerinden açılır. Linux'ta pencere kapatılınca uygulama ve arka plan alarmı kapanır; Windows'taki tepsi davranışı değişmez. Konuşma sesi sistem/tarayıcı desteğine bağlıdır.
+- **Tarayıcı / browser:** `bash OrbitShelter.sh --browser` ve terminaldeki adresi açın. GTK paketleri bu mod için gerekmez. `--browser --offline` ağ yenilemesi ve otomatik kayıt olmadan başlatır (yerel test).
+- **Uygulama menüsü / app menu:** `bash OrbitShelter.sh --kisayol`. **Kapat / quit:** `bash OrbitShelter.sh --kapat` (masaüstü sürümü).
+- Veriler varsayılan olarak `${XDG_DATA_HOME:-~/.local/share}/OrbitShelter` altında. Önceden depoda `veri/` varsa o kullanılır; `YERIST_VERI` ile başka klasör seçilebilir.
+- ADS-B için yerel `veri/araclar/` (veya yukarıdaki veri dizininde `araclar/`) içindeki ya da PATH'teki çalıştırılabilir `dump1090` / `readsb` kullanılabilir. Zaten çalışan bir çözücünün 127.0.0.1:30003 akışına bağlanır. RTL-SDR için aygıt izinleri ve sürücüleri ayrıca kurulmalıdır; gerçek aygıtla doğrulama henüz yapılmadı.
+- Linux tepsi, otomatik başlangıç ve bağımsız paket (AppImage/.deb) bu ilk aşamada yoktur.
+
+Test / tests: `.venv/bin/python -m pytest`
 
 ## Bölümler
 
@@ -48,8 +72,8 @@ Python gerektirmez. Bu sürüm verileri `%LOCALAPPDATA%\YerIstasyonu` altında t
 
 ## Gizlilik
 
-Konum, çağrı işareti ve görüşmeler `veri/` klasöründe durur, git'e girmez. Dışarıya yalnız
-CelesTrak (yörünge) isteği, istenirse röle listesi (DARD81), yer adları açılırsa bir de OpenStreetMap (harita karoları) isteği gider.
+Konum, çağrı işareti ve görüşmeler yerel veri klasöründe durur, git'e girmez. Dışarıya yalnız
+CelesTrak (yörünge) isteği, istenirse röle listesi (DARD81), ADS-B (adsb.lol), AIS (aisstream.io), tropo (Open-Meteo) ve yer adları açılırsa OpenStreetMap (harita karoları) istekleri gider. ADS-B ve tropo için yuvarlanmış konum, AIS için yaklaşık bir alan gönderilir.
 
 ## Kaynaklar
 
