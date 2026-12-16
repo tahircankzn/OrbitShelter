@@ -7,10 +7,24 @@ import sys
 import threading
 
 KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-# paketlenmiş programda (.exe) veriler kullanıcı klasöründe durur, güncellemede silinmez
-VERI = os.environ.get("YERIST_VERI") or (
-    os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "YerIstasyonu")
-    if getattr(sys, "frozen", False) else os.path.join(KOK, "veri"))
+def veri_klasoru():
+    """Windows verilerini koru; Linux'ta XDG veri dizinini kullan."""
+    if os.environ.get("YERIST_VERI"):
+        return os.environ["YERIST_VERI"]
+    eski = os.path.join(KOK, "veri")
+    if sys.platform.startswith("linux"):
+        if os.path.isdir(eski):  # önceki kaynak sürümünü kullananların verisi taşınmasın
+            return eski
+        xdg = os.environ.get("XDG_DATA_HOME", "")
+        if not os.path.isabs(xdg):
+            xdg = os.path.expanduser("~/.local/share")
+        return os.path.join(xdg, "OrbitShelter")
+    if getattr(sys, "frozen", False):
+        return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "YerIstasyonu")
+    return eski
+
+
+VERI = veri_klasoru()
 
 VARSAYILAN = {
     "dil": "",              # tr, en; boşsa bilgisayarın dili
@@ -28,7 +42,7 @@ VARSAYILAN = {
     "sesli_anons": True,    # geçişte konuşarak haber verir
     "kule_oto": True,       # uydu doğarken Kule ekranı açılır
     "oto_kayit": False,     # mikrofon kendiliğinden ancak kullanıcı açarsa çalışır
-    "mikrofon": "",         # boşsa Windows'un varsayılanı
+    "mikrofon": "",         # boşsa sistemin varsayılanı
     "yer_adlari": False,    # haritada ülke ve şehir adları (OpenStreetMap)
     "takip": 25544,         # ISS
     "ucak_mod": "kapali",   # program açılınca uçak verisi bu modda başlar

@@ -239,7 +239,7 @@ async function ayarSayfasi() {
     kutu('Görünüm ve ses',
       h('label', {}, 'Dil', dilSec), h('label', {}, 'Görünüm', temaSec),
       isaret('yer_adlari', 'Haritada yer adlarını göster (internet ister)'),
-      h('label', { class: 'tam' }, 'Mikrofon', h('select', { name: 'mikrofon' }, h('option', { value: '' }, 'Windows varsayılanı'), mikrofonlar.map(m => h('option', { value: m, selected: m === a.mikrofon, textContent: m })))),
+      h('label', { class: 'tam' }, 'Mikrofon', h('select', { name: 'mikrofon' }, h('option', { value: '' }, 'Sistem varsayılanı'), mikrofonlar.map(m => h('option', { value: m, selected: m === a.mikrofon, textContent: m })))),
       isaret('oto_kayit', 'Alarm verilen geçişleri mikrofondan kaydet'),
       h('label', { class: 'tam' }, 'aisstream.io anahtarı (gemi haritası için, ücretsiz)', h('input', { name: 'ais_anahtar', type: 'password', autocomplete: 'off', value: a.ais_anahtar, placeholder: t('Boş bırakılabilir') })))),
     h('div', { class: 'dugmeler' }, h('button', { class: 'dg ana' }, 'Kaydet')));
