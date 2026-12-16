@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OrbitShelter</title>
+<link rel="icon" href="simge.svg" type="image/svg+xml">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="stil.css">
+</head>
+<body>
+<div class="app">
+  <header class="ust">
+    <img src="simge.svg" alt="" width="34" height="34">
+    <div class="marka"><b id="cagri">—</b><span>ORBITSHELTER</span></div>
+    <div class="haplar">
+      <div class="hap" id="h-sunucu"><i></i><span>Sunucu</span></div>
+      <div class="hap" id="h-tle"><i></i><span>Yörünge verisi</span></div>
+      <div class="hap" id="h-konum"><i></i><span id="h-konum-y">Konum yok</span></div>
+    </div>
+    <div class="saat"><b id="saat-y">--:--:--</b><span>YEREL</span></div>
+    <div class="saat"><b id="saat-u">--:--:--</b><span>UTC</span></div>
+  </header>
+
+  <nav class="ray" id="ray" aria-label="Sayfalar">
+    <button data-s="takip" class="acik"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M4.5 19.5a10.6 10.6 0 0 1 0-15M19.5 4.5a10.6 10.6 0 0 1 0 15M7.5 16.5a6.4 6.4 0 0 1 0-9M16.5 7.5a6.4 6.4 0 0 1 0 9"/></svg>Takip</button>
+    <button data-s="kule" data-ikon="kule">Kule</button>
+    <button data-s="ucaklar"><svg viewBox="0 0 24 24"><path d="M12 2.5c1 0 1.5 1.5 1.5 3.5v3.2l7.5 4.6v2l-7.5-2.3v4.2l2.2 1.8v1.5L12 20l-3.7 1v-1.5l2.2-1.8v-4.2L3 15.8v-2l7.5-4.6V6c0-2 .5-3.5 1.5-3.5z"/></svg>Uçaklar</button>
+    <button data-s="aprs"><svg viewBox="0 0 24 24"><path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21z"/><circle cx="12" cy="10.5" r="2"/></svg>APRS</button>
+    <button data-s="gemiler"><svg viewBox="0 0 24 24"><path d="M3 15h18l-2.5 5h-13zM6 15V9h12v6M12 9V3M12 4l5 3h-5"/></svg>Gemiler</button>
+    <button data-s="defter"><svg viewBox="0 0 24 24"><path d="M6 3h12v18H6zM6 8h12M10 12h5M10 16h5"/></svg>Defter</button>
+    <button data-s="roleler"><svg viewBox="0 0 24 24"><path d="M12 9v12M8 21h8M8.5 5.5a5 5 0 0 0 0 7M15.5 5.5a5 5 0 0 1 0 7"/><circle cx="12" cy="9" r="1.5"/></svg>Röleler</button>
+    <button data-s="kayitlar" data-ikon="mikrofon">Kayıtlar</button>
+    <button data-s="rozetler" data-ikon="yildiz">Rozetler</button>
+    <button data-s="telsiz"><svg viewBox="0 0 24 24"><path d="M7 8h10v13H7zM9 8V2M9.5 11h5v3h-5zM10 17.5h.01M14 17.5h.01"/></svg>Telsiz</button>
+    <span></span>
+    <button data-s="ayarlar"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Ayarlar</button>
+  </nav>
+
+  <main>
+    <div id="harita"></div>
+    <div id="bant" class="bant" hidden></div>
+
+    <section data-p="takip" class="takip">
+      <div class="sol">
+        <div class="panel">
+          <div class="bas"><span id="uydu-simge" class="uydu-simge"></span><select id="uydu-sec" aria-label="Takip edilen uydu"></select></div>
+          <div class="lcd" id="lcd">
+            <div class="lcd-ust"><span id="lcd-ad">—</span><span id="lcd-durum">—</span></div>
+            <div class="lcd-f" id="lcd-f">---.---<small>--</small></div>
+            <div class="lcd-alt"><span id="lcd-mod">—</span><span id="lcd-kayma">—</span></div>
+          </div>
+          <div class="ic"><select id="frek-sec" aria-label="Frekans"></select><p class="not" id="cikis"></p></div>
+        </div>
+        <div class="panel">
+          <div class="olcu">
+            <div><span>Yükseklik</span><b id="o-el">—</b></div><div><span>Yön</span><b id="o-az">—</b></div>
+            <div><span>Uzaklık</span><b id="o-km">—</b></div><div><span>İrtifa</span><b id="o-alt">—</b></div>
+          </div>
+        </div>
+        <div class="panel gok"><div class="bas"><h3>Gökyüzü</h3><em id="gok-not"></em></div><svg id="gok" viewBox="-115 -115 230 230" role="img" aria-label="Geçişin gökyüzündeki yolu"></svg></div>
+      </div>
+      <div class="sag">
+        <div class="panel buyu"><div class="bas"><h3>Geçişler</h3><button class="dg kucuk" data-git="kart" data-ikon="yazdir">Cep kartı</button></div><div id="gecisler" class="liste"></div></div>
+      </div>
+    </section>
+
+    <section data-p="kule" class="kule" hidden>
+      <div class="k-sol">
+        <header class="k-bas">
+          <div id="k-simge" class="k-simge"></div>
+          <div class="k-kim"><h2 id="k-ad">—</h2><span id="k-durum"></span></div>
+          <div class="k-sayac"><b id="k-sayac">--:--</b><span id="k-sayac-ad"></span></div>
+          <button class="dg k-tek" id="k-genis" data-ikon="genis" aria-label="Tam ekran"></button>
+        </header>
+        <div class="k-radar-kutu"><div class="k-radar"><i class="tarama"></i><svg id="k-radar" viewBox="-115 -110 230 220" role="img" aria-label="Geçişin gökyüzündeki yolu"></svg></div></div>
+        <svg id="k-profil" class="k-profil" viewBox="-6 0 412 106" role="img" aria-label="Yükseklik eğrisi"></svg>
+      </div>
+      <div class="k-sag">
+        <div class="lcd">
+          <div class="lcd-ust"><span id="k-kanal">—</span><span id="k-mod"></span></div>
+          <div class="lcd-f" id="k-frek">---.---</div>
+          <div class="lcd-alt"><span id="k-telsiz"></span></div>
+        </div>
+        <p class="not" id="k-cikis"></p>
+        <div class="k-yon"><div class="k-pusula"><i id="k-ok" data-ikon="ok"></i></div>
+          <div><span>Anteni çevir</span><b id="k-az">—</b></div><div><span>Yükseklik</span><b id="k-el">—</b></div><div><span>Uzaklık</span><b id="k-km">—</b></div></div>
+        <ol id="k-adim" class="k-adim"></ol>
+        <div class="k-kayit">
+          <button class="dg" id="k-kayit" data-ikon="mikrofon"><span>Kaydı başlat</span></button>
+          <div><div class="seviye"><i id="k-seviye"></i></div><span id="k-ses"></span></div>
+          <button class="dg" id="k-deftere" data-ikon="defter">Deftere yaz</button>
+        </div>
+        <button class="dg ana k-tepe" id="k-tepe" data-ikon="hedef" hidden>Şu an tam tepede</button>
+        <div class="not"><span id="k-duz"></span> <button class="dg kucuk" id="k-sifirla" hidden>Sıfırla</button></div>
+        <div class="k-sira"><h3>Sonraki geçişler</h3><div id="k-sira"></div></div>
+      </div>
+    </section>
+    <section data-p="kayitlar" class="sayfa" hidden></section>
+    <section data-p="rozetler" class="sayfa" hidden></section>
+    <section data-p="kart" class="sayfa" hidden></section>
+
+    <section data-p="ucaklar" class="takip" hidden>
+      <div class="sol">
+        <div class="panel">
+          <div class="bas"><h3>Uçak verisi</h3><button class="dg kucuk" id="u-usb">USB yeniden ara</button></div>
+          <div class="ic"><div class="parcali" id="u-mod"></div><div id="u-durum" class="u-durum"></div></div>
+        </div>
+        <div class="panel"><div class="olcu uc">
+          <div><span>Uçak</span><b id="u-say">0</b></div><div><span>Mesaj/sn</span><b id="u-msn">0</b></div><div><span>En uzak</span><b id="u-uzak">—</b></div>
+        </div></div>
+        <div class="panel"><div class="ic" id="u-renk"></div></div>
+        <div id="u-kart"></div>
+        <div class="panel" id="u-dinle">
+          <div class="bas"><h3>Telsizle dinle</h3></div>
+          <div class="ic dinle">
+            <ol>
+              <li><b>F + 3</b> ile frekans moduna geç.</li>
+              <li>Aşağıdaki tablodan bir frekans seç ve rakamlarını sırayla yaz. Örnek: 124.200 için <b>1 2 4 2 0 0</b>. Ekranda <b>AM</b> görünmeli.</li>
+              <li>Bu bantta adımı bir kez <b>8.33 kHz</b> yap (menü 02 STEP). Telsiz her bant için ayrı hatırlar.</li>
+              <li>SQL 3–4 kalsın, sesi aç ve bekle. Konuşmalar kısa ve aralıklıdır.</li>
+            </ol>
+            <table class="dinle-tablo">
+              <tr><td class="mono">124.200</td><td>Yenişehir Kule / Yaklaşma. Bursa'ya inen ve kalkan uçaklar.</td></tr>
+              <tr><td class="mono">127.750</td><td>Yenişehir Kule / Yaklaşma, ikinci frekans.</td></tr>
+              <tr><td class="mono">121.700</td><td>Yenişehir Yer (taksi). Yalnız havalimanına yakınsan duyulur.</td></tr>
+              <tr><td class="mono">124.575</td><td>Yenişehir ATIS: hava durumunu sürekli okuyan otomatik yayın.</td></tr>
+              <tr><td class="mono">121.500</td><td>Acil durum frekansı. Dünyanın her yerinde aynıdır, genelde sessizdir.</td></tr>
+            </table>
+            <div id="u-meydanlar"></div>
+            <p class="not">Kaynak: DHMİ AIP, AD 2.18. Yenişehir askerî ağırlıklı bir meydan, trafik az olabilir. Listede bir uçağa tıklarsan ayrıntılarını görürsün.</p>
+            <p class="not"><span class="duy-ornek"></span>Turuncu noktalı uçaklar senin radyo ufkunun içinde: pilotu duyabilirsin. Kulenin cevabını ise yalnız yakındaysan duyarsın.</p>
+            <p class="not">⚠️ Bu bantta asla gönderme yapma (PTT yok). Duyduklarını kaydedip paylaşma.</p>
+          </div>
+        </div>
+      </div>
+      <div class="sag"><div class="panel buyu"><div class="bas"><h3>Menzildeki uçaklar</h3></div><div id="u-liste" class="liste"></div></div></div>
+    </section>
+    <section data-p="aprs" class="takip" hidden>
+      <div class="sol">
+        <div class="panel">
+          <div class="bas"><h3>APRS dinle</h3><button class="dg kucuk" id="a-deneme">Deneme</button></div>
+          <div class="ic">
+            <button class="dg ana tam" id="a-basla">Dinlemeye başla</button>
+            <div class="seviye" title="Ses seviyesi"><i id="a-seviye"></i></div>
+            <div id="a-durum" class="u-durum"></div>
+          </div>
+        </div>
+        <div class="panel kayar" id="a-ayrinti" hidden></div>
+        <div class="panel kayar">
+          <div class="bas"><h3>Nasıl?</h3></div>
+          <div class="ic">
+            <ol class="adimlar">
+              <li>Telsizi <b>144.800</b>'e al: <b>F + 3</b>, sonra <b>1 4 4 8 0 0</b>. FM, dar bant (N).</li>
+              <li>Ses kablosunu telsizin kulaklık ucundan (K soketinin küçük jakı) bilgisayarın <b>mikrofon</b> girişine tak.</li>
+              <li>Ayarlar sayfasında bu girişi mikrofon olarak seç. Telsizin sesini yarıya aç, SQL 1–2 olsun.</li>
+              <li><b>Dinlemeye başla</b>. Paketler "bırrt" diye kısa sesler; birkaç dakikada bir gelir.</li>
+            </ol>
+            <p class="not">Program yalnız dinler, hiçbir şey göndermez. Kayıtlar sayfasındaki bir ses kaydını da APRS için çözebilirsin.</p>
+          </div>
+        </div>
+        <div class="panel kayar"><div class="bas"><h3>Son paketler</h3></div><div class="ic" id="a-paketler"></div></div>
+      </div>
+      <div class="sag"><div class="panel buyu"><div class="bas"><h3>İstasyonlar</h3><em id="a-say"></em></div><div id="a-liste" class="liste"></div></div></div>
+    </section>
+    <section data-p="gemiler" class="takip" hidden>
+      <div class="sol">
+        <div class="panel">
+          <div class="bas"><h3>Gemi verisi</h3></div>
+          <div class="ic"><div class="parcali" id="g-mod"></div><div id="g-durum" class="u-durum"></div></div>
+        </div>
+        <div class="panel kayar" id="g-ayrinti" hidden></div>
+        <div class="panel kayar" id="g-dinle">
+          <div class="bas"><h3>Telsizle dinle</h3></div>
+          <div class="ic">
+            <table class="dinle-tablo">
+              <tr><td class="mono">156.800</td><td><b>Kanal 16</b> · Çağrı ve acil durum. Gemiler burada birbirini çağırır, sonra başka kanala geçer.</td></tr>
+              <tr><td class="mono">156.300</td><td><b>Kanal 6</b> · Gemiden gemiye, emniyet.</td></tr>
+              <tr><td class="mono">156.650</td><td><b>Kanal 13</b> · Köprüüstünden köprüüstüne, seyir emniyeti.</td></tr>
+            </table>
+            <p class="not">Telsizde: <b>F + 3</b>, sonra frekans (örnek <b>1 5 6 8 0 0</b>). FM. Deniz bandı telsizin VHF aralığında olduğu için dinlenebilir.</p>
+            <p class="not">Gemiyi duymak için denizi görmek gerekir: Mudanya, Gemlik ya da yüksek bir tepe en iyisi.</p>
+            <p class="not">⚠️ Bu bantta asla gönderme yapma. Duyduklarını kaydedip paylaşma.</p>
+          </div>
+        </div>
+      </div>
+      <div class="sag"><div class="panel buyu"><div class="bas"><h3>Yakındaki gemiler</h3><em id="g-say"></em></div><div id="g-liste" class="liste"></div></div></div>
+    </section>
+    <section data-p="defter" class="sayfa" hidden></section>
+    <section data-p="roleler" class="takip" hidden>
+      <div class="sol">
+        <div class="panel">
+          <div class="bas"><h3>Röleler</h3><button class="dg kucuk" data-git="rehber">Rehberim</button></div>
+          <div class="ic" id="r-ust"></div>
+          <div class="ic" id="r-suz" hidden>
+            <input id="r-ara" type="search" placeholder="İl, yer veya frekans ara" aria-label="Röle ara">
+            <div class="parcali" id="r-tur"></div>
+            <label class="yan"><input type="checkbox" id="r-dijital"><span>Dijital röleleri de göster</span></label>
+          </div>
+        </div>
+        <div class="panel kayar" id="r-ayrinti" hidden></div>
+      </div>
+      <div class="sag"><div class="panel buyu"><div class="bas"><h3>En yakın röleler</h3><em id="r-say"></em></div><div id="r-liste" class="liste"></div></div></div>
+    </section>
+    <section data-p="rehber" class="sayfa" hidden></section>
+    <section data-p="telsiz" class="sayfa" hidden></section>
+    <section data-p="ayarlar" class="sayfa" hidden></section>
+  </main>
+</div>
+<div id="bildirimler" aria-live="polite"></div>
+<dialog id="onay"><form method="dialog"><p></p><div><button value="0" autofocus>Vazgeç</button><button value="1" class="kotu" id="onay-evet">Sil</button></div></form></dialog>
+<script src="vendor/leaflet/leaflet.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

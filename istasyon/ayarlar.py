@@ -1,0 +1,109 @@
+"""Ayarlar: veri/ayarlar.json. Kişisel bilgi içerir, git'e girmez."""
+import json
+import math
+import os
+import re
+import sys
+import threading
+
+KOK = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# paketlenmiş programda (.exe) veriler kullanıcı klasöründe durur, güncellemede silinmez
+VERI = os.environ.get("YERIST_VERI") or (
+    os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser("~"), "YerIstasyonu")
+    if getattr(sys, "frozen", False) else os.path.join(KOK, "veri"))
+
+VARSAYILAN = {
+    "dil": "",              # tr, en; boşsa bilgisayarın dili
+    "tema": "",             # "" canlı (amber), "klasik" sade ve resmi
+    "cagri": "",            # boş gelir: herkes kendi çağrı işaretini yazar
+    "sehir": "",
+    "enlem": None,
+    "boylam": None,
+    "rakim": 0,
+    "min_yukseklik": 10,    # bu açının altında kalan geçişler listelenmez
+    "alarm_dk": 5,
+    "alarm_ses": True,
+    "alarm_uydular": [25544, 27607, 61781],    # el telsiziyle dinlenebilenler
+    "gece_sessiz": True,    # 23-08 arası ses çalmaz
+    "sesli_anons": True,    # geçişte konuşarak haber verir
+    "kule_oto": True,       # uydu doğarken Kule ekranı açılır
+    "oto_kayit": False,     # mikrofon kendiliğinden ancak kullanıcı açarsa çalışır
+    "mikrofon": "",         # boşsa Windows'un varsayılanı
+    "yer_adlari": False,    # haritada ülke ve şehir adları (OpenStreetMap)
+    "takip": 25544,         # ISS
+    "ucak_mod": "kapali",   # program açılınca uçak verisi bu modda başlar
+    "ucak_uyari": True,     # yakındaki havalimanına inen/kalkan uçakta haber ver
+    "gemi_mod": "kapali",   # kapali | internet: program açılınca gemi verisi
+    "ais_anahtar": "",      # aisstream.io ücretsiz API anahtarı (kullanıcının kendi hesabı)
+}
+
+CAGRI_RE = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,4}[A-Z](/[A-Z0-9]{1,4})?$")
+
+
+def _sayi(ad, d, alt, ust):
+    if isinstance(d, bool) or not isinstance(d, (int, float)) or not math.isfinite(d) or not alt <= d <= ust:
+        raise ValueError(f"{ad} {alt} ile {ust} arasında olmalı")
+    return d
+
+
+def dogrula(a):
+    a["cagri"] = str(a["cagri"]).strip().upper()
+    if a["cagri"] and not CAGRI_RE.match(a["cagri"]):
+        raise ValueError("Çağrı işareti geçersiz (örnek: TA1ABC)")
+    if a["dil"] not in ("", "tr", "en"):
+        raise ValueError("Dil geçersiz")
+    if a["tema"] not in ("", "klasik"):
+        raise ValueError("Tema geçersiz")
+    a["sehir"] = str(a["sehir"]).strip()[:60]
+    if (a["enlem"] is None) != (a["boylam"] is None):
+        raise ValueError("Enlem ve boylam birlikte girilmeli")
+    if a["enlem"] is not None:
+        _sayi("Enlem", a["enlem"], -90, 90)
+        _sayi("Boylam", a["boylam"], -180, 180)
+    _sayi("Rakım", a["rakim"], -450, 9000)
+    _sayi("En az yükseklik", a["min_yukseklik"], 0, 80)
+    _sayi("Alarm süresi", a["alarm_dk"], 1, 60)
+    a["alarm_ses"] = bool(a["alarm_ses"])
+    a["gece_sessiz"] = bool(a["gece_sessiz"])
+    if a["ucak_mod"] not in ("kapali", "internet", "alici"):
+        a["ucak_mod"] = "kapali"
+    for k in ("yer_adlari", "sesli_anons", "kule_oto", "oto_kayit", "ucak_uyari"):
+        a[k] = bool(a[k])
+    a["mikrofon"] = str(a["mikrofon"])[:120]
+    if a["gemi_mod"] not in ("kapali", "internet"):
+        a["gemi_mod"] = "kapali"
+    a["ais_anahtar"] = re.sub(r"[^A-Za-z0-9_-]", "", str(a["ais_anahtar"]))[:100]
+    if not isinstance(a["alarm_uydular"], list):
+        raise ValueError("Alarm uyduları liste olmalı")
+    a["alarm_uydular"] = [int(n) for n in a["alarm_uydular"]]
+    a["takip"] = int(a["takip"])
+    return a
+
+
+class Ayarlar:
+    def __init__(self, klasor=VERI):
+        self.yol = os.path.join(klasor, "ayarlar.json")
+        self._kilit = threading.Lock()
+        os.makedirs(klasor, exist_ok=True)
+        self._d = dict(VARSAYILAN)
+        if os.path.exists(self.yol):
+            with open(self.yol, encoding="utf-8") as f:
+                kayit = json.load(f)
+            self._d = dogrula({**VARSAYILAN, **{k: v for k, v in kayit.items() if k in VARSAYILAN}})
+
+    def al(self):
+        with self._kilit:
+            return dict(self._d)
+
+    def guncelle(self, yeni):
+        bilinmeyen = set(yeni) - set(VARSAYILAN)
+        if bilinmeyen:
+            raise ValueError("Bilinmeyen ayar: " + ", ".join(sorted(bilinmeyen)))
+        with self._kilit:
+            d = dogrula({**self._d, **yeni})
+            gecici = self.yol + ".tmp"
+            with open(gecici, "w", encoding="utf-8") as f:
+                json.dump(d, f, ensure_ascii=False, indent=2)
+            os.replace(gecici, self.yol)
+            self._d = d
+            return dict(d)

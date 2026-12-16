@@ -1,0 +1,29 @@
+.venv/
+__pycache__/
+.pytest_cache/
+# Kişisel veriler: konum, çağrı işareti, görüşme defteri, röle listesi
+veri/
+build/
+dist/
+*.spec
+# Telsiz fotoğrafları seri numarası içerir
+telsiz/kutu-fotograflari/
+# Claude Code / araç ayarları
+.claude/
+# Mobil: üretilen ve indirilen dosyalar
+mobil/node_modules/
+mobil/www/
+mobil/android/app/src/main/assets/public/
+mobil/android/local.properties
+mobil/android/**/build/
+mobil/android/.gradle/
+mobil/yayin/*.apk
+mobil/yayin/*.aab
+# İmza anahtarları hiçbir zaman girmesin
+*.jks
+*.keystore
+anahtar.properties
+# Kişisel telsiz notları
+telsiz/
+# Android uygulaması depoda değil (Google Play için ayrı tutuluyor)
+mobil/
