@@ -9,7 +9,7 @@ from unittest.mock import patch
 import webview
 from webview.platforms.gtk import BrowserView
 
-from istasyon import ayarlar, sunucu
+from istasyon import ayarlar, qsl_sablon, sunucu
 from istasyon.defter import Defter
 
 
@@ -43,6 +43,15 @@ def main():
             def js(kod):
                 return window.evaluate_js(kod)
 
+            metin = qsl_sablon._metin
+
+            def metni_denetle(ciz, boyut, yazi, kutu, olcek, **kwargs):
+                try:
+                    return metin(ciz, boyut, yazi, kutu, olcek, **kwargs)
+                except ValueError:
+                    print(f"Could not fit synthetic QSL text {yazi!r} in {kutu} at {boyut}", flush=True)
+                    raise
+
             def check():
                 try:
                     assert window.events.loaded.wait(25), "WebKit page did not load"
@@ -75,7 +84,7 @@ def main():
 
             try:
                 webview.settings["ALLOW_DOWNLOADS"] = True
-                with patch.object(BrowserView, "create_file_dialog", dosya_sec):
+                with patch.object(BrowserView, "create_file_dialog", dosya_sec), patch.object(qsl_sablon, "_metin", metni_denetle):
                     webview.start(check, gui="gtk")
             finally:
                 app["kapat"](state)

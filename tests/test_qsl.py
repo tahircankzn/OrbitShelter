@@ -136,6 +136,11 @@ def test_bos_defter_ve_gecersiz_kimlik(istemci):
         assert istemci.get(f"/api/qsl/{kimlik}").status_code == 422
 
 
+def test_ingilizce_kartta_turkce_qso_kullanilir(istemci, kart):
+    yol, istek = kart
+    _ciktilar(istemci.post(yol, json={**istek, "dil": "en"}), qsl_sablon.BOYUT)
+
+
 def test_cagri_onayi_ve_eski_qso_korunur(istemci, kart):
     yol, istek = kart
     assert istemci.post(yol, json={k: v for k, v in istek.items() if k != "onayli_cagri"}).status_code == 400

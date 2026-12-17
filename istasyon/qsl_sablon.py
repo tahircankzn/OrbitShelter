@@ -2,6 +2,7 @@
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
+from unicodedata import normalize
 
 from PIL import Image, ImageDraw, ImageFont
 from qrcode import QRCode
@@ -63,14 +64,15 @@ def _metin(ciz, boyut, metin, oranlar, olcek, *, kalin=False, renk=ACIK_RENK):
     if not metin:
         return
     # Eski defterdeki sekme ve satır sonları kartta normal boşlukla gösterilir.
-    metin = " ".join(metin.split())
+    metin = normalize("NFC", " ".join(metin.split()))
     x1, y1, x2, y2 = _kutu(boyut, oranlar)
     mevcut = min(boyut)
     en_az, en_cok = max(10, int(mevcut * .012)), max(11, int(mevcut * olcek))
     bulunan = None
     while en_az <= en_cok:
         punto = (en_az + en_cok) // 2
-        font = ImageFont.truetype(BytesIO(_font_verisi(kalin)), punto)
+        # TR/EN yerleşiminde ölçüleri masaüstünün HarfBuzz/RAQM yükleme sırasından bağımsız tut.
+        font = ImageFont.truetype(BytesIO(_font_verisi(kalin)), punto, layout_engine=ImageFont.Layout.BASIC)
         sol, ust, sag, alt = ciz.textbbox((0, 0), metin, font=font)
         if sag - sol <= x2 - x1 and alt - ust <= y2 - y1:
             bulunan = (font, sol, ust, alt)
