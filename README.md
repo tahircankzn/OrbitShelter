@@ -45,6 +45,15 @@ bash OrbitShelter.sh
 
 Test / tests: `.venv/bin/python -m pytest`
 
+## QSL Studio
+
+- **Defter → QSL oluştur** ile bir görüşmeyi açın. Çağrı işareti Ayarlar’dan gelir. Defterde operatör çağrısı tutulmadığı için her kartta o görüşmede kullandığınız çağrıyı onaylayın. Eski bir çağrı işaretiyle kart hazırlamak için önce Ayarlar’da o çağrıyı seçin.
+- **Kartı önizle** iki yüzü birlikte üretir. Ön ve arka PNG’leri ayrı ayrı veya ön yüz ilk sayfada olacak şekilde iki sayfalı PDF olarak indirebilirsiniz. PDF, PNG ile aynı pikselleri kayıpsız ve kırpmasız içerir. Varsayılan kart 1500 × 960 piksel, baskı ölçeği 300 DPI’dır.
+- Her yüz için isteğe bağlı tek kareli PNG veya JPEG seçilebilir. Dosya başına 6 MiB ve 2,5 milyon piksel sınırı vardır. Genişlik 480–2400, yükseklik 300–2400 piksel olmalıdır. İki görsel seçilirse ölçüleri eşleşmelidir. Bir yüz boşsa seçilen görselin ölçülerinde varsayılan tasarım kullanılır.
+- **Profili kaydet** ad, locator, QTH, cihaz, anten, güç ve QR adresini çağrı işaretine bağlı olarak yerel ayarlara kaydeder. Profil alanları boş bırakılabilir. Bir QR adresi girildiğinde yerel olarak bir kod oluşturulur. Kart üretimi ve indirme çevrimdışı çalışır. Seçilen görseller bellekte işlenir ve görüşme defterine yazılmaz.
+
+**English.** Open a contact from **Logbook → Create QSL** and confirm the callsign you used. Select **Preview card**, then download either PNG or the two-page PDF. Artwork and operator profile fields are optional. QR codes, previews and exports are generated locally. The same files are available in browser and desktop mode.
+
 ## Bölümler
 
 | Dosya | İş |
@@ -52,6 +61,7 @@ Test / tests: `.venv/bin/python -m pytest`
 | `istasyon/yorunge.py` | Geçiş, konum ve Doppler hesabı (Skyfield) |
 | `istasyon/uydular.py` | Uydu listesi, CelesTrak'tan yörünge verisi (6 saatte bir) |
 | `istasyon/defter.py` | Görüşme defteri, röleler, ADIF ve CSV |
+| `istasyon/qsl.py`, `istasyon/qsl_sablon.py` | Çevrimdışı QSL kartı üretimi, PNG ve PDF |
 | `istasyon/adsb.py` | USB alıcıdan (RTL-SDR + dump1090/readsb, SBS 30003) uçak takibi |
 | `istasyon/alarm.py` | Geçiş alarmı (pencere kapalıyken de) |
 | `istasyon/baglanti.py` | Port seçimi, tek pencere |
@@ -76,6 +86,8 @@ Konum, çağrı işareti ve görüşmeler yerel veri klasöründe durur, git'e g
 CelesTrak (yörünge) isteği, istenirse röle listesi (DARD81), ADS-B (adsb.lol), AIS (aisstream.io), tropo (Open-Meteo) ve yer adları açılırsa OpenStreetMap (harita karoları) istekleri gider. ADS-B ve tropo için yuvarlanmış konum, AIS için yaklaşık bir alan gönderilir.
 
 ## Kaynaklar
+
+QSL yerleşimi ve kayıpsız PDF yaklaşımı için [QSL Manager](https://github.com/asprien/qsl-manager/tree/aa454c4740adbca22fda600aca7478a5fe9d28db) referans alındı. [MIT bildirimi](arayuz/varlik/qsl/QSL-MANAGER-MIT.txt) ve [DejaVu Sans yazı tipi lisansı](arayuz/varlik/qsl/FONT-LICENSE.txt) paketle birlikte dağıtılır. Varsayılan kart çizimleri OrbitShelter’da yerel olarak üretilir.
 
 Yörünge verisi [CelesTrak](https://celestrak.org), ülke sınırları [Natural Earth](https://www.naturalearthdata.com)
 ([world-atlas](https://github.com/topojson/world-atlas) üzerinden), yer adlı harita © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları,

@@ -117,6 +117,29 @@ dialog div { display: flex; justify-content: flex-end; gap: 8px; }
 dialog button { border: 1px solid var(--cizgi2); background: var(--z3); border-radius: 6px; padding: 7px 14px; cursor: pointer; }
 dialog .kotu { background: #8c2626; border-color: #b33; }
 
+/* QSL Studio */
+#qsl-studio { width: min(1000px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
+.qsl-baslik { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.qsl-ac { margin-right: 5px; }
+.qsl-kontrol, .qsl-alanlar { min-width: 0; }
+.qsl-kontrol { display: grid; grid-template-columns: 1fr 1.25fr; align-items: start; gap: 15px; border: 0; padding: 0; margin: 14px 0 0; }
+.qsl-kontrol > p, .qsl-kontrol > label, .qsl-kontrol > footer { grid-column: 1 / -1; }
+.qsl-kontrol input[type=checkbox] { flex: none; }
+.qsl-alanlar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 0;
+  padding: 8px 12px 12px; border: 1px solid var(--cizgi2); border-radius: 8px; background: var(--z1); }
+.qsl-alanlar:has(input[type=file]) { grid-template-columns: 1fr; }
+.qsl-alanlar legend { color: var(--yazi); padding: 0 5px; }
+.qsl-tam { grid-column: 1 / -1; }
+.qsl-cikti { margin-top: 16px; }
+.qsl-yuzler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 12px; }
+.qsl-yuzler figure { margin: 0; }
+.qsl-yuzler figcaption { color: var(--yazi2); font-size: 13px; }
+.qsl-yuzler img { display: block; width: 100%; height: auto; max-height: 55vh; object-fit: contain;
+  border: 1px solid var(--cizgi2); border-radius: 5px; margin: 6px 0 8px; }
+@media (max-width: 700px) {
+  .qsl-kontrol, .qsl-yuzler { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 1020px) {
   .sol, .sag { width: 248px; }
   .leaflet-right { right: 264px; }

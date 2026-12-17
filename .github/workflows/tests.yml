@@ -28,6 +28,19 @@ jobs:
       - name: Check shell launcher
         if: runner.os == 'Linux'
         run: bash -n OrbitShelter.sh
+      - name: Build Windows package and verify QSL assets
+        if: runner.os == 'Windows'
+        run: |
+          python -m venv --system-site-packages .venv
+          .venv\Scripts\python.exe -m pip install -r requirements-gelistirme.txt
+          cmd /d /c paketle.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $assets = @('js/qsl.js', 'varlik/qsl/DejaVuSans.ttf', 'varlik/qsl/DejaVuSans-Bold.ttf', 'varlik/qsl/FONT-LICENSE.txt', 'varlik/qsl/QSL-MANAGER-MIT.txt')
+          foreach ($asset in $assets) {
+            $source = Get-FileHash -Path "arayuz/$asset" -ErrorAction Stop
+            $bundled = Get-FileHash -Path "dist/OrbitShelter/_internal/arayuz/$asset" -ErrorAction Stop
+            if ($source.Hash -ne $bundled.Hash) { throw "QSL asset differs from source: $asset" }
+          }
 
   ubuntu-desktop:
     runs-on: ubuntu-24.04

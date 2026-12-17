@@ -1,8 +1,10 @@
 // Görüşme defteri ve röle rehberi: aynı form + tablo düzeni.
 import { t } from './dil.js';
 import { h, api, bildir, dene, onayla } from './ortak.js';
+import { qslAc } from './qsl.js';
 
-function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], hazirla = d => d, ac = d => d, adi }) {
+function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], satirDugmesi,
+  hazirla = d => d, ac = d => d, adi }) {
   let duzenlenen = null;
   const form = h('form', { class: 'form' });
   for (const a of alanlar) {
@@ -27,7 +29,7 @@ function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMeti
     if (!l.length) return govde.replaceChildren(h('p', { class: 'bos' }, bosMetin));
     govde.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, sutunlar.map(s => h('th', {}, s.baslik)), h('th'))),
       h('tbody', {}, l.map(k => h('tr', {}, sutunlar.map(s => h('td', { class: s.sinif || '', textContent: String(s.deger(k) ?? '') })),
-        h('td', {}, h('button', { class: 'dg kucuk', onclick: () => duzenle(k) }, 'Düzenle'),
+        h('td', {}, satirDugmesi?.(k), h('button', { class: 'dg kucuk', onclick: () => duzenle(k) }, 'Düzenle'),
           h('button', { class: 'dg kucuk', onclick: () => sil(k) }, 'Sil')))))));
   });
   function duzenle(k) {
@@ -55,7 +57,7 @@ function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMeti
   return yenile;
 }
 
-export const defterSayfasi = (kok, modlar) => kayitSayfasi({
+export const defterSayfasi = (kok, modlar, ayarlariAc) => kayitSayfasi({
   kok, tablo: 'qso', baslik: 'Görüşme defteri',
   aciklama: 'Kayıtlar yalnız bu bilgisayarda durur. ADIF dosyası diğer defter programlarında açılır.',
   bosMetin: 'Henüz görüşme yok. İlk görüşmeni forma yaz.', adi: k => k.cagri.toUpperCase(),
@@ -72,6 +74,7 @@ export const defterSayfasi = (kok, modlar) => kayitSayfasi({
     { baslik: 'MHz', sinif: 'm', deger: k => k.mhz.toFixed(3) }, { baslik: 'Mod', deger: k => k.mod }, { baslik: 'Rapor', sinif: 'm', deger: k => `${k.rst_g || '-'} / ${k.rst_a || '-'}` },
     { baslik: 'Adı', deger: k => k.ad }, { baslik: 'Yeri', deger: k => k.yer }, { baslik: 'Not', sinif: 'n', deger: k => k.notlar }],
   dugmeler: [() => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir')],
+  satirDugmesi: k => h('button', { class: 'dg kucuk qsl-ac', onclick: () => qslAc(k.id, ayarlariAc) }, 'QSL oluştur'),
 });
 
 export const roleSayfasi = kok => kayitSayfasi({
