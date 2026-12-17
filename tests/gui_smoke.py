@@ -19,7 +19,7 @@ def bekle(kosul, hata, sure=25):
         if kosul():
             return
         time.sleep(.25)
-    raise AssertionError(hata)
+    raise AssertionError(hata() if callable(hata) else hata)
 
 
 def main():
@@ -46,7 +46,7 @@ def main():
             def check():
                 try:
                     assert window.events.loaded.wait(25), "WebKit page did not load"
-                    bekle(lambda: js("document.title === 'OrbitShelter' && document.getElementById('h-sunucu').classList.contains('iyi')"),
+                    bekle(lambda: js("document.title === 'OrbitShelter' && document.getElementById('h-sunucu').classList.contains('iyi') && !!document.querySelector('[data-p=defter] form')"),
                           "OrbitShelter frontend did not initialize")
                     js("document.querySelector('[data-s=defter]').click()")
                     bekle(lambda: js("!!document.querySelector('[data-p=defter] .bos') && !document.querySelector('.qsl-ac')"),
@@ -58,9 +58,10 @@ def main():
                           "English QSL action did not appear in the logbook")
                     js("document.querySelector('.qsl-ac').click()")
                     bekle(lambda: js("!!document.querySelector('#qsl-onay')"), "QSL Studio did not load the contact")
-                    js("document.querySelector('#qsl-onay').click(); document.querySelector('#qsl-studio button.ana').click()")
+                    assert js("document.querySelector('#qsl-onay').click(); document.querySelector('#qsl-onay').checked"), "Callsign confirmation was not selected"
+                    js("document.querySelector('#qsl-studio form').requestSubmit()")
                     bekle(lambda: js("[...document.querySelectorAll('.qsl-cikti img')].filter(img => img.naturalWidth === 1500).length === 2"),
-                          "Both QSL sides should render at their original dimensions")
+                          lambda: "QSL previews did not render: " + str(js("document.querySelector('#qsl-studio [role=status]').textContent")))
                     for uzanti, baslik in (("-front.png", b"\x89PNG\r\n\x1a\n"), ("-back.png", b"\x89PNG\r\n\x1a\n"), (".pdf", b"%PDF-")):
                         indirilen = indirilenler / f"QSL-TA1ABC-2026-04-12{uzanti}"
                         js(f"document.querySelector('.qsl-cikti a[download$=\"{uzanti}\"]').click()")
