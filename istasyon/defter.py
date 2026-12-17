@@ -124,6 +124,11 @@ class Defter:
         with self._db() as db:
             return [dict(r) for r in db.execute(f"SELECT * FROM {tablo} ORDER BY {self.TABLO[tablo][1]}")]
 
+    def qso_al(self, kimlik):
+        with self._db() as db:
+            kayit = db.execute("SELECT * FROM qso WHERE id = ?", (kimlik,)).fetchone()
+            return dict(kayit) if kayit else None
+
     def ekle(self, tablo, d):
         return self.ekle_cok(tablo, [d])[0]
 

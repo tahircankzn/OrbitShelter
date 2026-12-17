@@ -1,0 +1,179 @@
+"""Sabit ön/arka yerleşim. Önizleme ve dışa aktarma aynı RGB kartları kullanır."""
+from functools import lru_cache
+from io import BytesIO
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+from qrcode import QRCode
+from qrcode.exceptions import DataOverflowError
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen.canvas import Canvas
+
+from .ayarlar import KOK
+
+BOYUT = (1500, 960)
+DPI = 300
+GORSEL_BAYT = 6 * 1024 * 1024
+GORSEL_PIKSEL = 2_500_000
+GORSEL_BICIMLERI = ("PNG", "JPEG")
+FONT_KLASORU = Path(KOK) / "arayuz" / "varlik" / "qsl"
+KART_RENK = "#13242e"
+ACIK_RENK = "#f8f2e4"
+VURGU_RENK = "#ffd080"
+
+
+def gorsel_ac(ham):
+    """Yalnız istek baytlarını aç; görüntü çözümlemeden önce boyutları denetle."""
+    if len(ham) > GORSEL_BAYT:
+        raise ValueError("QSL görseli 6 MiB sınırını aşıyor")
+    try:
+        with Image.open(BytesIO(ham), formats=GORSEL_BICIMLERI) as resim:
+            en, boy = resim.size
+            if not (480 <= en <= 2400 and 300 <= boy <= 2400) or en * boy > GORSEL_PIKSEL:
+                raise ValueError("QSL görsel boyutları sınır dışında")
+            if getattr(resim, "n_frames", 1) != 1:
+                raise ValueError("QSL görseli tek kareli PNG veya JPEG olmalı")
+            if "A" in resim.getbands() or "transparency" in resim.info:
+                rgba = resim.convert("RGBA")
+                zemin = Image.new("RGB", resim.size, "white")
+                zemin.paste(rgba, mask=rgba.getchannel("A"))
+                return zemin
+            # Yeni görüntüye yalnız pikselleri kopyala. Kaynağın EXIF/ICC/XMP verisi taşınmaz.
+            zemin = Image.new("RGB", resim.size)
+            zemin.paste(resim.convert("RGB"))
+            return zemin
+    except Image.DecompressionBombError:
+        raise ValueError("QSL görsel boyutları sınır dışında") from None
+    except (OSError, SyntaxError):
+        raise ValueError("QSL görseli tek kareli PNG veya JPEG olmalı") from None
+
+
+@lru_cache(maxsize=2)
+def _font_verisi(kalin):
+    return (FONT_KLASORU / ("DejaVuSans-Bold.ttf" if kalin else "DejaVuSans.ttf")).read_bytes()
+
+
+def _kutu(boyut, oranlar):
+    en, boy = boyut
+    x1, y1, x2, y2 = oranlar
+    return round(x1 * en), round(y1 * boy), round(x2 * en), round(y2 * boy)
+
+
+def _metin(ciz, boyut, metin, oranlar, olcek, *, kalin=False, renk=ACIK_RENK):
+    if not metin:
+        return
+    # Eski defterdeki sekme ve satır sonları kartta normal boşlukla gösterilir.
+    metin = " ".join(metin.split())
+    x1, y1, x2, y2 = _kutu(boyut, oranlar)
+    mevcut = min(boyut)
+    en_az, en_cok = max(10, int(mevcut * .012)), max(11, int(mevcut * olcek))
+    bulunan = None
+    while en_az <= en_cok:
+        punto = (en_az + en_cok) // 2
+        font = ImageFont.truetype(BytesIO(_font_verisi(kalin)), punto)
+        sol, ust, sag, alt = ciz.textbbox((0, 0), metin, font=font)
+        if sag - sol <= x2 - x1 and alt - ust <= y2 - y1:
+            bulunan = (font, sol, ust, alt)
+            en_az = punto + 1
+        else:
+            en_cok = punto - 1
+    if bulunan is None:
+        raise ValueError("QSL metni karta sığmıyor. Metni kısaltın veya daha geniş bir görsel seçin.")
+    font, sol, ust, alt = bulunan
+    ciz.text((x1 - sol, y1 + (y2 - y1 - (alt - ust)) // 2 - ust), metin, font=font, fill=renk)
+
+
+def _zemin(boyut, on):
+    resim = Image.new("RGB", boyut, "#1e3945" if on else "#e6dcca")
+    ciz = ImageDraw.Draw(resim)
+    en, boy = boyut
+    if on:
+        # OrbitShelter için özgün, çözünürlükten bağımsız yörünge çizgileri.
+        for i in range(5):
+            ofset = i * .061
+            ciz.arc(_kutu(boyut, (.28 + ofset, -.63 + ofset, 1.22 - ofset, .84 - ofset)),
+                    18, 199, fill="#59818b", width=max(1, int(boy * .003)))
+        x, y = round(en * .76), round(boy * .29)
+        r = round(min(boyut) * .029)
+        ciz.ellipse((x - r, y - r, x + r, y + r), fill=VURGU_RENK)
+    ciz.rectangle(_kutu(boyut, (.025, .04, .975, .96)), outline="#82969b", width=max(1, boy // 300))
+    return resim
+
+
+def _qr_yerles(resim, url):
+    qr = QRCode(border=4, box_size=1)
+    qr.add_data(url)
+    try:
+        qr.make(fit=True)
+    except DataOverflowError:
+        raise ValueError("QSL QR adresi karta sığmıyor") from None
+    x1, y1, x2, y2 = _kutu(resim.size, (.61, .42, .92, .89))
+    moduller = len(qr.get_matrix())
+    hucre = min(x2 - x1, y2 - y1) // moduller
+    if hucre < 2:
+        raise ValueError("QSL QR adresi karta sığmıyor")
+    qr.box_size = hucre
+    kod = qr.make_image(fill_color="black", back_color="white").get_image()
+    resim.paste(kod, (x2 - kod.width, y2 - kod.height))
+
+
+def kartlar(qso, cagri, profil, dil, on=None, arka=None):
+    if on is not None and arka is not None and on.size != arka.size:
+        raise ValueError("QSL ön ve arka görsellerinin boyutları eşit olmalı")
+    boyut = on.size if on is not None else arka.size if arka is not None else BOYUT
+    on = on if on is not None else _zemin(boyut, True)
+    arka = arka if arka is not None else _zemin(boyut, False)
+    tr = dil == "tr"
+    ciz = ImageDraw.Draw(on)
+    ciz.rectangle(_kutu(boyut, (.055, .082, .54, .21)), fill=KART_RENK)
+    ciz.rectangle(_kutu(boyut, (.055, .51, .945, .925)), fill=KART_RENK)
+    _metin(ciz, boyut, "QSL KARTI" if tr else "QSL CARD", (.08, .105, .52, .185), .035, kalin=True, renk=VURGU_RENK)
+    _metin(ciz, boyut, cagri, (.08, .53, .92, .73), .194, kalin=True)
+    _metin(ciz, boyut, profil.get("ad"), (.08, .74, .92, .81), .048)
+    lokator = profil.get("lokator")
+    _metin(ciz, boyut, profil.get("qth"), (.08, .83, .72 if lokator else .92, .90), .04)
+    _metin(ciz, boyut, lokator, (.75, .83, .92, .90), .04, renk=VURGU_RENK)
+
+    ciz = ImageDraw.Draw(arka)
+    ciz.rectangle(_kutu(boyut, (.055, .07, .945, .925)), fill=KART_RENK)
+    _metin(ciz, boyut, "GÖRÜŞME ONAYI" if tr else "CONTACT CONFIRMATION", (.08, .10, .92, .18),
+           .037, kalin=True, renk=VURGU_RENK)
+    _metin(ciz, boyut, f"{cagri}  →  {qso['cagri']}", (.08, .18, .92, .32), .083, kalin=True)
+    utc = qso["utc"].replace("T", " ").removesuffix("Z")
+    mhz = f"{qso['mhz']:.6f}".rstrip("0").rstrip(".")
+    _metin(ciz, boyut, f"{utc} UTC  /  {mhz} MHz  /  {qso['mod']}", (.08, .33, .92, .41), .044)
+
+    url = profil.get("qr_url")
+    sag = .585 if url else .92
+    rst = "    ".join(f"{etiket} {qso[k]}" for k, etiket in (("rst_g", "RST TX"), ("rst_a", "RST RX")) if qso[k])
+    satirlar = [rst, qso["ad"], f"QTH  {qso['yer']}" if qso["yer"] else ""]
+    for anahtar, etiket in (("cihaz", "Cihaz" if tr else "Rig"), ("anten", "Anten" if tr else "Antenna"),
+                              ("guc", "Güç" if tr else "Power")):
+        deger = profil.get(anahtar)
+        satirlar.append(f"{etiket}  {deger}" if deger else "")
+    for sira, metin in enumerate(s for s in satirlar if s):
+        y = .44 + sira * .075
+        _metin(ciz, boyut, metin, (.08, y, sag, y + .065), .04)
+    if url:
+        _qr_yerles(arka, url)
+    return on, arka
+
+
+def png(resim):
+    veri = BytesIO()
+    resim.save(veri, format="PNG", dpi=(DPI, DPI))
+    return veri.getvalue()
+
+
+def pdf(resimler):
+    veri = BytesIO()
+    en, boy = resimler[0].size
+    sayfa = (en * 72 / DPI, boy * 72 / DPI)
+    belge = Canvas(veri, pagesize=sayfa, pageCompression=1)
+    belge.setTitle("OrbitShelter QSL")
+    for resim in resimler:
+        # RGB pikselleri kayıpsız göm; her yüzün tek sayfayı doldurmasını sağla.
+        belge.drawImage(ImageReader(resim), 0, 0, width=sayfa[0], height=sayfa[1])
+        belge.showPage()
+    belge.save()
+    return veri.getvalue()

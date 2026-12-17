@@ -8,6 +8,9 @@ pywebview>=5.0
 pytest>=8.0
 pystray>=0.19; sys_platform == "win32"
 pillow>=10
+qrcode>=8,<9
+reportlab>=4.2,<5
+pypdf>=5,<7  # PDF export tests
 sounddevice>=0.5
 websockets>=13
 winrt-runtime>=3.2; sys_platform == "win32"
