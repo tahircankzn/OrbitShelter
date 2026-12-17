@@ -310,7 +310,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { cl
 sayfayiCevir();
 await durumAl();
 seciciDoldur(); harita.evKoy(D.ayar); harita.yerAdlari(D.ayar.yer_adlari); gecisCiz(); gokCiz();
-yenileyici.defter = defterSayfasi($('[data-p=defter]'), D.modlar);
+yenileyici.defter = defterSayfasi($('[data-p=defter]'), D.modlar, () => sayfaAc('ayarlar'));
 yenileyici.rehber = roleSayfasi($('[data-p=rehber]'));
 yenileyici.roleler = dene(() => roleHaritasi(D.ayar));
 ucakSayfasi(); aprsSayfasi(); gemiSayfasi();

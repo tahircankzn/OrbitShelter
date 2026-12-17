@@ -28,6 +28,19 @@ jobs:
       - name: Check shell launcher
         if: runner.os == 'Linux'
         run: bash -n OrbitShelter.sh
+      - name: Build Windows package and verify QSL assets
+        if: runner.os == 'Windows'
+        run: |
+          python -m venv --system-site-packages .venv
+          .venv\Scripts\python.exe -m pip install -r requirements-gelistirme.txt
+          cmd /d /c paketle.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $assets = @('js/qsl.js', 'varlik/qsl/DejaVuSans.ttf', 'varlik/qsl/DejaVuSans-Bold.ttf', 'varlik/qsl/FONT-LICENSE.txt', 'varlik/qsl/QSL-MANAGER-MIT.txt')
+          foreach ($asset in $assets) {
+            $source = Get-FileHash -Path "arayuz/$asset" -ErrorAction Stop
+            $bundled = Get-FileHash -Path "dist/OrbitShelter/_internal/arayuz/$asset" -ErrorAction Stop
+            if ($source.Hash -ne $bundled.Hash) { throw "QSL asset differs from source: $asset" }
+          }
 
   ubuntu-desktop:
     runs-on: ubuntu-24.04
@@ -41,4 +54,4 @@ jobs:
           /usr/bin/python3 -m venv --system-site-packages .venv
           .venv/bin/python -m pip install -r requirements.txt
       - name: Start GTK desktop on a virtual display
-        run: dbus-run-session -- xvfb-run -a env GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 .venv/bin/python -m tests.gui_smoke
+        run: xvfb-run -a dbus-run-session -- env GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 .venv/bin/python -m tests.gui_smoke
