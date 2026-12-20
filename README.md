@@ -1,13 +1,26 @@
 # OrbitShelter
 
 > 🇬🇧 A free, local ground-station app for radio amateurs: satellite tracking with Doppler, pass alarms,
-> live aircraft, logbook (ADIF), repeater guide, SSTV and APRS. Windows desktop app, preview Ubuntu desktop and browser support (Android app coming to Google Play).
+> live aircraft, logbook (ADIF), repeater guide, SSTV and APRS. Over USB it shows and controls a Quansheng UV-K5 V3 / UV-K1
+> running the [F4HWN firmware](https://github.com/armel/uv-k1-k5v3-firmware-custom), and switches its channel with Doppler during satellite passes. Windows desktop app, preview Ubuntu desktop and browser support (Android app coming to Google Play).
 > Interface in Turkish and English. Logbook and precise station location are stored locally; optional online features use approximate locations.
 
 _(Eski adı: Yer İstasyonu)_
 
-Amatör telsizciler için yerel yer istasyonu: uydu takibi, geçiş alarmı, uçak takibi (ADS-B), görüşme defteri, röle rehberi.
+Amatör telsizciler için yerel yer istasyonu: uydu takibi, geçiş alarmı, uçak takibi (ADS-B), görüşme defteri, röle rehberi,
+QSL kartı ve USB kabloyla telsiz kontrolü.
 Yazılım yalnız dinlemeye yardım eder, **telsizi yayına geçirmez**: PTT'ye basmaz. Telsize kurulu yayın yapan uygulamalar (Beacon, APRS TX, SSTV gibi) uzaktan tuşla da başlatılabilir.
+
+| Takip | Kule |
+|---|---|
+| ![Harita üzerinde uydu, kapsama alanı ve sıradaki geçişler](docs/ekran/takip.png) | ![Kule: geçiş sırasında anten yönü, Doppler'li frekans ve adımlar](docs/ekran/kule.png) |
+| **Telsiz** | **Uçaklar** |
+| ![Telsizin canlı ekranı, tuşları, uydu kartı ve kanal listesi](docs/ekran/telsiz.png) | ![Yakındaki uçaklar ve dinlenecek kule frekansları (deneme verisi)](docs/ekran/ucaklar.png) |
+
+_Görüntüler deneme verisiyle alındı._
+
+Yan menüde dört grup var: **Uydular** (Takip, Kule, Rozetler), **Trafik** (Uçaklar, APRS, Gemiler),
+**İstasyon** (Telsiz, Röleler, Defter, Kayıtlar) ve **Ayarlar**. Grubun sayfaları üstte sekme olarak açılır.
 
 ## Kurulum ve çalıştırma (Windows)
 
@@ -45,6 +58,29 @@ bash OrbitShelter.sh
 
 Test / tests: `.venv/bin/python -m pytest`
 
+## Telsiz bağlantısı (Quansheng UV-K5 V3 / UV-K1, F4HWN)
+
+[F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) yazılımı yüklü Quansheng UV-K5 V3 / UV-K1, USB-C kabloyla
+bağlanınca **İstasyon → Telsiz** sayfasında kullanılır. F4HWN v7 (Fusion) ile denendi.
+
+- **Canlı ekran ve tuşlar:** telsizin ekranı sayfada görünür; tuşlara fareyle ya da klavyeyle basılır (uzun basma da var).
+- **Kanal listesi:** telsizdeki kanallar okunur, telsize bir şey yazılmaz. Listeden bir kanala tıklayınca telsiz o kanala geçer.
+- **Uydu kartı:** sıradaki geçiş, küçük bir gökyüzü dairesi, dinleme/gönderme frekansı ve telsizdeki uygun kanal.
+- **Geçişte otomatik kanal:** açılırsa uydu doğmadan az önce rölenin ilk kanalına, geçerken Doppler'e göre sıradaki kanala geçer,
+  bitince eski kanala döner. Telsizde rölenin +, = ve − kanalları kayıtlı olmalıdır (örneğin ISS için 437.810 / 437.800 / 437.790, gönderme 145.990, ton 67.0).
+  Telsiz ana ekranda ve kanal modunda kalmalı; tuş kilidi varsa program F'ye uzun basıp açar.
+- **Güvenlik:** program PTT'ye basmaz ve sen konuşurken tuş göndermez (tuşlar yayına DTMF olarak gider) ya da bellek okumaz.
+  Ama telsize kurulu yayın yapan uygulamalar (Beacon, APRS TX, SSTV, CW) ve PTT/1750 Hz atanmış yan tuşlar uzaktan tuşla başlatılabilir.
+- Bağlıyken CHIRP ve UV Studio telsizi göremez; önce **Bağlantıyı kes**.
+
+Telsizi programlamak için: yazılım [F4HWN sürümleri](https://github.com/armel/uv-k1-k5v3-firmware-custom/releases),
+yükleme, açılış logosu ve ek uygulamalar [UV Studio](https://armel.github.io/uvstudio/), kanallar [CHIRP](https://chirpmyradio.com)
+(F4HWN'nin CHIRP modülüyle). Program, telsizle F4HWN'nin USB ekran protokolü (K5Viewer) ve CHIRP'ün bellek okuma komutlarıyla konuşur.
+
+**English.** With the F4HWN firmware, a UV-K5 V3 / UV-K1 connected by USB-C shows its live screen and keypad on **Station → Radio**.
+Channels are read (never written); click one to switch to it. With *automatic channel* on, the radio steps through the satellite's
++ / = / − repeater channels following Doppler and returns to your channel after the pass. The app never presses PTT and sends no keys while you transmit.
+
 ## QSL Studio
 
 - **Defter → QSL oluştur** ile bir görüşmeyi açın. Çağrı işareti Ayarlar’dan gelir. Defterde operatör çağrısı tutulmadığı için her kartta o görüşmede kullandığınız çağrıyı onaylayın. Eski bir çağrı işaretiyle kart hazırlamak için önce Ayarlar’da o çağrıyı seçin.
@@ -71,6 +107,8 @@ Test / tests: `.venv/bin/python -m pytest`
 | `istasyon/roleler.py` | Türkiye röle listesi (DARD81 sayfasından, istenince) |
 | `istasyon/sunucu.py` | Yerel web sunucusu (yalnız 127.0.0.1) |
 | `istasyon/aprs.py`, `istasyon/sstv.py` | APRS ve SSTV çözme |
+| `istasyon/telsiz.py` | F4HWN telsizle USB bağlantısı: ekran, tuşlar, kanal ve durum okuma |
+| `istasyon/otokanal.py` | Uydu geçişinde Doppler'e göre otomatik kanal |
 | `arayuz/` | Arayüz (Leaflet) |
 
 Testler: `.venv\Scripts\python -m pytest`
@@ -83,11 +121,14 @@ Python gerektirmez. Bu sürüm verileri `%LOCALAPPDATA%\YerIstasyonu` altında t
 ## Gizlilik
 
 Konum, çağrı işareti ve görüşmeler yerel veri klasöründe durur, git'e girmez. Dışarıya yalnız
-CelesTrak (yörünge) isteği, istenirse röle listesi (DARD81), ADS-B (adsb.lol), AIS (aisstream.io), tropo (Open-Meteo) ve yer adları açılırsa OpenStreetMap (harita karoları) istekleri gider. ADS-B ve tropo için yuvarlanmış konum, AIS için yaklaşık bir alan gönderilir.
+CelesTrak (yörünge) isteği, istenirse röle listesi (DARD81), ADS-B (adsb.lol), AIS (aisstream.io), tropo (Open-Meteo) ve yer adları açılırsa OpenStreetMap (harita karoları) istekleri gider. ADS-B ve tropo için yuvarlanmış konum, AIS için yaklaşık bir alan gönderilir. Telsiz bağlantısı yalnız USB kablodan yapılır, internete bir şey gitmez.
 
 ## Kaynaklar
 
 QSL yerleşimi ve kayıpsız PDF yaklaşımı için [QSL Manager](https://github.com/asprien/qsl-manager/tree/aa454c4740adbca22fda600aca7478a5fe9d28db) referans alındı. [MIT bildirimi](arayuz/varlik/qsl/QSL-MANAGER-MIT.txt) ve [DejaVu Sans yazı tipi lisansı](arayuz/varlik/qsl/FONT-LICENSE.txt) paketle birlikte dağıtılır. Varsayılan kart çizimleri OrbitShelter’da yerel olarak üretilir.
+
+Telsiz tarafı [F4HWN](https://github.com/armel/uv-k1-k5v3-firmware-custom) (Armel Fauveau, F4HWN ve muzkr; Apache-2.0) yazılımı içindir;
+bağlantı protokolü onun kaynak kodundan ve [CHIRP](https://chirpmyradio.com) sürücüsünden öğrenildi, programa kod kopyalanmadı.
 
 Yörünge verisi [CelesTrak](https://celestrak.org), ülke sınırları [Natural Earth](https://www.naturalearthdata.com)
 ([world-atlas](https://github.com/topojson/world-atlas) üzerinden), yer adlı harita © [OpenStreetMap](https://www.openstreetmap.org/copyright) katkıcıları,
