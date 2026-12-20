@@ -22,7 +22,7 @@
 - [ ] İlk ISS / SO-50 geçişini dinle
 - [ ] Yazılımı değiştir (garanti ve iade etkilenebilir)
 - [ ] TA7TCK açılış ekranı
-- [ ] Telsizi programa bağla
+- [ ] Telsizi programa bağla (canlı ekran, tuşlar, sinyal kaydı ve kanal listesi ve geçişte otomatik kanal yazıldı; otomatik kanal gerçek geçişte denenecek; sırada: kanal yazma)
 
 ## 3. AIOC kablosu gelince
 - [ ] ISS'ten resim (SSTV) yakalama ve galeri

@@ -9,16 +9,16 @@ import time
 
 import httpx
 
-# inis: dinleme frekansları (Hz); cikis: gönderme bilgisi (yalnız gösterilir, yazılım yayın yapmaz)
+# inis: dinleme frekansları (Hz); cikis: gönderme bilgisi (yazılım yayın yapmaz); cikis_hz ve ton telsizdeki kanalı bulmak için
 UYDULAR = {
     25544: {"ad": "ISS", "tur": "SSTV · röle · APRS", "renk": "#ffb000", "inis": [
         {"hz": 145_800_000, "ad": "Ses ve SSTV (yalnız etkinlikte)", "mod": "FM"},
-        {"hz": 437_800_000, "ad": "Röle", "mod": "FM", "cikis": "145.990 MHz, ton 67.0 Hz"},
+        {"hz": 437_800_000, "ad": "Röle", "mod": "FM", "cikis": "145.990 MHz, ton 67.0 Hz", "cikis_hz": 145_990_000, "ton": "67.0"},
         {"hz": 145_825_000, "ad": "APRS", "mod": "FM"}]},
     27607: {"ad": "SO-50", "tur": "FM röle", "renk": "#7fa7c9", "inis": [
-        {"hz": 436_795_000, "ad": "Röle", "mod": "FM", "cikis": "145.850 MHz, ton 67.0 Hz (uyandırma 74.4 Hz)"}]},
+        {"hz": 436_795_000, "ad": "Röle", "mod": "FM", "cikis": "145.850 MHz, ton 67.0 Hz (uyandırma 74.4 Hz)", "cikis_hz": 145_850_000, "ton": "67.0"}]},
     61781: {"ad": "AO-123", "tur": "FM röle", "renk": "#86b897", "inis": [
-        {"hz": 435_400_000, "ad": "Röle", "mod": "FM", "cikis": "145.850 MHz, ton 67.0 Hz"}]},
+        {"hz": 435_400_000, "ad": "Röle", "mod": "FM", "cikis": "145.850 MHz, ton 67.0 Hz", "cikis_hz": 145_850_000, "ton": "67.0"}]},
     57166: {"ad": "METEOR-M2 3", "tur": "Hava görüntüsü (RTL-SDR ister)", "renk": "#a597d0", "inis": [
         {"hz": 137_900_000, "ad": "LRPT görüntü", "mod": "LRPT"}]},
     59051: {"ad": "METEOR-M2 4", "tur": "Hava görüntüsü (RTL-SDR ister)", "renk": "#c98d9e", "inis": [

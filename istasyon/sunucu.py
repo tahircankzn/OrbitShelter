@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from serial.tools import list_ports
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import adsb, ais, aprs, bandplan, havalimani, sstv, tropo, yorunge
+from . import adsb, ais, aprs, bandplan, havalimani, otokanal, sstv, telsiz, tropo, yorunge
 from .ayarlar import KOK, VERI, Ayarlar
 from .baglanti import BASLIK
 from .defter import MODLAR, Defter, adif
@@ -34,6 +34,7 @@ def olustur(klasor=VERI, cevrimici=True):
     alici = adsb.UcakAlici(klasor, konum)
     roleler = RoleListesi(klasor)
     aprs_alici = aprs.AprsAlici()
+    radyo = telsiz.Telsiz()
     tropo_tahmin = tropo.Tropo()
     gemi = ais.GemiAlici(konum, lambda: ayar.al()["ais_anahtar"])
     duzeltme, ses, ilerleme = Duzeltme(klasor), SesKayit(klasor), Ilerleme(klasor)
@@ -85,6 +86,7 @@ def olustur(klasor=VERI, cevrimici=True):
         kapaniyor.set()
         ses.dur()
         aprs_alici.dur()
+        radyo.dur()
         gemi.kapat()
         alici.kapat()
 
@@ -163,6 +165,16 @@ def olustur(klasor=VERI, cevrimici=True):
             onbellek["gecis"] = (anahtar, sorted(hepsi, key=lambda g: g["bas"]))
         simdi = time.time()
         return [g for g in onbellek["gecis"][1] if g["son"] > simdi]
+
+    def izlenen_gecisler():
+        a = ayar.al()
+        return [g for g in gecisler() if g["norad"] in a["alarm_uydular"] or g["norad"] == a["takip"]]
+
+    def duyulan(norad, hz):
+        s, y = uydular().get(norad), yer(ayar.al())
+        return None if s is None or y is None else yorunge.doppler(hz, yorunge.anlik(s, y)["hiz"])
+
+    oto = otokanal.OtoKanal(radyo, UYDULAR, izlenen_gecisler, duyulan)
 
     # masaüstü programının kullandıkları
     app.state.ayar, app.state.gecisler, app.state.alici = ayar, gecisler, alici
@@ -349,6 +361,46 @@ def olustur(klasor=VERI, cevrimici=True):
     @app.get("/api/portlar")
     def portlar():
         return [{"port": p.device, "ad": p.description, "vid": p.vid, "pid": p.pid} for p in list_ports.comports()]
+
+    @app.get("/api/telsiz")
+    def telsiz_durum(kare: int = -1, kayit: int = -1):
+        return {**radyo.durum(kare, kayit), "oto": oto.durum()}
+
+    @app.get("/api/telsiz/kanallar")
+    def telsiz_kanallar():
+        """Son okunan liste; hiç okunmadıysa null."""
+        return {"kanallar": radyo.kanallar}
+
+    @app.post("/api/telsiz/kanallar")
+    def telsiz_kanal_oku():
+        return {"kanallar": radyo.kanal_oku()}
+
+    @app.post("/api/telsiz")
+    def telsiz_yonet(d: dict):
+        if d.get("is") == "baglan":
+            radyo.basla()
+        elif d.get("is") == "tus":
+            radyo.tus(str(d.get("tus")), d.get("uzun") is True)
+        elif d.get("is") == "kanal":
+            no = d.get("no")
+            if not isinstance(no, int) or isinstance(no, bool):
+                raise ValueError("Kanal numarası geçersiz")
+            radyo.kanala_git(no)
+        elif d.get("is") == "kilit_ac":
+            radyo.kilidi_ac()
+        elif d.get("is") == "kes":
+            oto.kapat()
+            radyo.dur()
+        elif d.get("is") == "oto":
+            if d.get("acik") is True:
+                if konum() is None:
+                    raise ValueError("Önce Ayarlar'dan konumunu gir")
+                oto.ac()
+            else:
+                oto.kapat()
+        else:
+            raise ValueError("Bilinmeyen istek")
+        return {**radyo.durum(), "oto": oto.durum()}
 
     @app.get("/api/defter.adi")
     def adif_indir():

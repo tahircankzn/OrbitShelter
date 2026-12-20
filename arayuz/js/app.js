@@ -12,21 +12,40 @@ import { defterSayfasi, roleSayfasi } from './kayitlar.js';
 import { bantKutusu, tropoKutusu } from './bandplan.js';
 import { aprsSayfasi, aprsSayfaDegisti } from './aprs.js';
 import { gemiSayfasi, gemiSayfaDegisti } from './gemiler.js';
+import { telsizKutusu, telsizSayfaDegisti, telsizUydu } from './telsiz.js';
 
 let D = null, canli = {}, gecisler = [], seciliGecis = null, frekNo = 0;
 const yenileyici = {};
 
 // ---------------------------------------------------------------- sayfalar
+// Masaüstünde yan menü dört grup; grubun sayfaları başlıkta sekme. Telefon kendi alt menüsünü kurar, ona dokunulmaz.
+const GRUPLAR = window.Capacitor ? [] : [['Uydular', 'takip', 'kule', 'rozetler'], ['Trafik', 'ucaklar', 'aprs', 'gemiler'], ['İstasyon', 'telsiz', 'roleler', 'defter', 'kayitlar']];
+const grupBasi = {}, sonSayfa = {}, sekmeler = h('nav', { class: 'sekmeler', 'aria-label': 'Sekmeler' });
+for (const [ad, bas, ...alt] of GRUPLAR) {
+  const b = $(`#ray button[data-s=${bas}]`);
+  for (const s of [bas, ...alt]) {
+    grupBasi[s] = bas;
+    const a = $(`#ray button[data-s=${s}]`);
+    sekmeler.append(h('button', { 'data-s': s, 'data-g': bas, onclick: () => sayfaAc(s) }, a.lastChild.data.trim()));
+    if (s !== bas) a.classList.add('alt');
+  }
+  b.lastChild.data = ad;
+}
+$('.ust .marka').after(sekmeler);
+$$('button', sekmeler).forEach(b => { b.hidden = b.dataset.g !== 'takip'; b.classList.toggle('acik', b.dataset.s === 'takip'); });
 function sayfaAc(s) {
-  $$('#ray button').forEach(b => b.classList.toggle('acik', b.dataset.s === ({ rehber: 'roleler', kart: 'takip' }[s] ?? s)));
+  const ust = { rehber: 'roleler', kart: 'takip' }[s] ?? s, bas = grupBasi[ust] ?? ust;
+  sonSayfa[bas] = ust;
+  $$('#ray button').forEach(b => b.classList.toggle('acik', b.dataset.s === bas));
+  $$('button', sekmeler).forEach(b => { b.hidden = b.dataset.g !== bas; b.classList.toggle('acik', b.dataset.s === ust); });
   $$('[data-p]').forEach(p => { p.hidden = p.dataset.p !== s; });
   if (['takip', 'ucaklar', 'roleler', 'aprs', 'gemiler'].includes(s)) harita.boyutla();
-  sayfaDegisti(s); roleSayfaDegisti(s); aprsSayfaDegisti(s); gemiSayfaDegisti(s);
+  sayfaDegisti(s); roleSayfaDegisti(s); aprsSayfaDegisti(s); gemiSayfaDegisti(s); telsizSayfaDegisti(s);
   harita.uyduYolu(!['ucaklar', 'roleler', 'aprs', 'gemiler'].includes(s));
   yenileyici[s]?.();
 }
 $$('[data-git]').forEach(b => { b.onclick = () => sayfaAc(b.dataset.git); });
-$('#ray').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sayfaAc(b.dataset.s); });
+$('#ray').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sayfaAc(sonSayfa[b.dataset.s] ?? b.dataset.s); });
 
 // ---------------------------------------------------------------- durum
 async function durumAl() {
@@ -262,12 +281,14 @@ yenileyici.ayarlar = dene(ayarSayfasi);
 yenileyici.telsiz = dene(async () => {
   const p = await api('portlar');
   const usb = x => x.vid ? [x.vid, x.pid].map(v => v.toString(16).padStart(4, '0')).join(':') : '—';
-  $('[data-p=telsiz]').replaceChildren(h('h2', {}, 'Telsiz'), await tropoKutusu(), await bantKutusu(),
-    h('h3', {}, 'Seri portlar'),
-    h('p', { class: 'not' }, 'Bu sürüm telsizle henüz konuşmuyor, yalnız bağlı seri portları gösterir. Telsiz gelince buradan bağlanacağız.'),
-    h('p', {}), h('button', { class: 'dg', onclick: yenileyici.telsiz }, 'Portları yenile'),
+  const portlar = h('div', {}, h('div', { class: 'bas' }, h('h3', {}, 'Seri portlar'), h('button', { class: 'dg kucuk', onclick: yenileyici.telsiz }, 'Portları yenile')),
     h('div', { class: 'tablo' }, p.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Port', 'Cihaz', 'USB kimliği'].map(x => h('th', {}, x)))),
       h('tbody', {}, p.map(x => h('tr', {}, h('td', { class: 'm' }, x.port), h('td', {}, x.ad), h('td', { class: 'm' }, usb(x)))))) : h('p', { class: 'bos' }, 'Bağlı seri port yok.')));
+  const ekler = [['Yayılım', await tropoKutusu()], ['Bant planı', await bantKutusu()], ['Portlar', portlar]];
+  const k = await telsizKutusu(ekler);
+  const s = $('[data-p=telsiz]');
+  s.classList.toggle('t-sayfa', !!k);
+  s.replaceChildren(...(k ? [k] : [h('h2', {}, 'Telsiz'), ...ekler.map(e => e[1])]));
 });
 
 // ---------------------------------------------------------------- döngüler
@@ -298,6 +319,7 @@ function saniye() {
   if (gecisler.length !== once) gokCiz();
   alarmBak();
   if (document.hidden) return;        // pencere gizli (tepside): çizim yok, alarm sürer
+  if (!$('[data-p=telsiz]').hidden) telsizUydu({ D, canli, gecisler });
   kuleCiz();
   if (D.ayar.enlem === null || $('[data-p=takip]').hidden) return;
   // liste değiştiyse yeniden kur (fare üstündeyken değil: tıklama yarıda kalmasın), yoksa yalnız sayaçlar

@@ -7,7 +7,7 @@
 _(Eski adı: Yer İstasyonu)_
 
 Amatör telsizciler için yerel yer istasyonu: uydu takibi, geçiş alarmı, uçak takibi (ADS-B), görüşme defteri, röle rehberi.
-Yazılım yalnız dinlemeye yardım eder, **telsize yayın yaptırmaz**.
+Yazılım yalnız dinlemeye yardım eder, **telsizi yayına geçirmez**: PTT'ye basmaz. Telsize kurulu yayın yapan uygulamalar (Beacon, APRS TX, SSTV gibi) uzaktan tuşla da başlatılabilir.
 
 ## Kurulum ve çalıştırma (Windows)
 
