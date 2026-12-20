@@ -5,6 +5,8 @@ import threading
 import time
 import wave
 
+from . import ses_aygitlari
+
 ORNEK = 22050
 EN_UZUN = 20 * 60       # saniye: unutulan kayıt diski doldurmasın
 AD = re.compile(r"\d{4}-\d{2}-\d{2}_\d{6}_[A-Za-z0-9-]{1,20}\.wav")
@@ -21,16 +23,14 @@ class SesKayit:
     @staticmethod
     def _mikrofon(aygit, geri):
         import sounddevice as sd
-        no = None
-        if aygit:       # kayıtlı mikrofon çıkarılmışsa varsayılana dönülür
-            no = next((i for i, d in enumerate(sd.query_devices()) if d["hostapi"] == 0 and d["max_input_channels"] and d["name"] == aygit), None)
+        no = ses_aygitlari.sec(sd, aygit)
         return sd.RawInputStream(samplerate=ORNEK, channels=1, dtype="int16", device=no, callback=lambda veri, *_: geri(bytes(veri)))
 
     @staticmethod
     def aygitlar():
         try:
             import sounddevice as sd
-            return [d["name"] for d in sd.query_devices() if d["hostapi"] == 0 and d["max_input_channels"]][1:]   # ilki "varsayılan" eşleyicisi
+            return ses_aygitlari.adlar(sd)
         except Exception:
             return []
 

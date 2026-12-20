@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from serial.tools import list_ports
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import adsb, ais, aprs, bandplan, havalimani, otokanal, sstv, telsiz, tropo, yorunge
+from . import adsb, ais, aprs, bandplan, havalimani, otokanal, qsl, sstv, telsiz, tropo, yorunge
 from .ayarlar import KOK, VERI, Ayarlar
 from .baglanti import BASLIK
 from .defter import MODLAR, Defter, adif
@@ -446,5 +446,6 @@ def olustur(klasor=VERI, cevrimici=True):
             raise HTTPException(404, "Kayıt yok")
         return {"tamam": True}
 
+    app.include_router(qsl.yonlendirici(ayar, defter))
     app.mount("/", StaticFiles(directory=os.path.join(KOK, "arayuz"), html=True))
     return app

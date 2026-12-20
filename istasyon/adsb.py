@@ -8,10 +8,13 @@ servise yalnız 0,1 dereceye yuvarlanmış konum gider.
 import glob
 import math
 import os
+import shutil
+import sys
 import socket
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 import httpx
 
@@ -113,10 +116,13 @@ class UcakAlici:
 
     # ------------------------------------------------------------ yönetim
     def cozucu(self):
-        for ad in ("dump1090.exe", "readsb.exe", "dump1090", "readsb"):
-            yol = glob.glob(os.path.join(glob.escape(self.araclar), "**", ad), recursive=True)
-            if yol:
-                return yol[0]
+        adlar = ("dump1090.exe", "readsb.exe", "dump1090", "readsb") if os.name == "nt" else ("dump1090", "readsb")
+        for ad in adlar:
+            for yol in glob.glob(os.path.join(glob.escape(self.araclar), "**", ad), recursive=True):
+                if os.path.isfile(yol) and (os.name == "nt" or os.access(yol, os.X_OK)):
+                    return yol
+        if sys.platform.startswith("linux"):
+            return next((yol for ad in adlar if (yol := shutil.which(ad))), None)
         return None
 
     def sec(self, mod):
@@ -275,7 +281,9 @@ class UcakAlici:
 
 
 def usb_alici():
-    """Takılı RTL-SDR var mı? Windows dışında ya da sorgu başarısızsa None (bilinmiyor)."""
+    """Takılı RTL-SDR var mı? Tespit yapılamazsa None (bilinmiyor)."""
+    if sys.platform.startswith("linux"):
+        return usb_linux()
     if os.name != "nt":
         return None
     try:
@@ -285,3 +293,22 @@ def usb_alici():
     except (OSError, subprocess.TimeoutExpired):
         return None
     return any(f"PID_{p}" in r.stdout.upper() for p in ("2832", "2838"))
+
+
+def usb_linux(kok="/sys/bus/usb/devices"):
+    """Linux sysfs: RTL2832U/RTL2838 USB aygıtı, ek komut veya root gerektirmez."""
+    try:
+        aygitlar = list(Path(kok).iterdir())
+    except OSError:
+        return None
+    okundu = False
+    for aygit in aygitlar:
+        try:
+            vid = (aygit / "idVendor").read_text().strip().lower()
+            pid = (aygit / "idProduct").read_text().strip().lower()
+            okundu = True
+        except OSError:
+            continue
+        if (vid, pid) in {("0bda", "2832"), ("0bda", "2838")}:
+            return True
+    return False if okundu else None

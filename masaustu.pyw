@@ -1,12 +1,13 @@
-"""Masaüstü uygulaması. Pencere kapatılınca saatin yanındaki simgede çalışmaya devam eder, geçiş alarmı susmaz.
+"""Masaüstü uygulaması. Windows’ta pencere kapatılınca tepside çalışır; Linux’ta uygulama kapanır.
 
     masaustu.pyw             pencereyle aç (zaten açıksa penceresini öne getirir)
     masaustu.pyw --tepsi     pencere açmadan başlat (Windows açılışı için)
-    masaustu.pyw --kisayol   masaüstüne kısayol koy
+    masaustu.pyw --kisayol   Windows masaüstüne / Linux uygulama menüsüne kısayol ekle
     masaustu.pyw --kapat     çalışan programı kapat
 """
 import ctypes
 import logging
+import locale
 import os
 import sys
 import threading
@@ -17,6 +18,7 @@ from istasyon import kisayol  # noqa: E402
 from istasyon.ayarlar import VERI  # noqa: E402
 
 WIN = os.name == "nt"
+LINUX = sys.platform.startswith("linux")
 os.makedirs(VERI, exist_ok=True)
 if WIN:     # görev çubuğunda diğer Python programlarıyla karışmasın
     try:
@@ -46,9 +48,11 @@ EN = {"ac": "Open", "yok": "No upcoming pass", "ses": "Sound alarm", "baslat": "
 def main():
     arg = sys.argv[1:]
     if "--kisayol" in arg:
-        return kisayol.masaustu()
+        return kisayol.linux_masaustu() if LINUX else kisayol.masaustu()
     if "--kapat" in arg:
         return baglanti.acik_olana(VERI, "kapat", 2)
+    if LINUX and "--tepsi" in arg:
+        raise SystemExit("Linux: --tepsi henüz desteklenmiyor / background tray mode is not supported yet.")
     kilit = baglanti.tek_ornek(VERI)
     if kilit is None:
         if WIN:
@@ -65,8 +69,16 @@ def main():
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     tepsi_modu = "--tepsi" in arg
     ilk = Ayarlar(VERI).al()
-    ilk_dil = ilk["dil"] or ("tr" if WIN and ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x1F else "en")
+    ilk_dil = ilk["dil"] or sistem_dili()
     zemin = "#0f1215" if ilk.get("tema") == "klasik" else "#0b0d0c"
+    if LINUX:
+        # GNOME/Wayland'de tepsiye güvenme: pencereyi kapatmak uygulamadan çıkar.
+        S = kur(webview, gizli=False, zemin=zemin, tepsili=False)
+        try:
+            webview.start(gui="gtk")
+        finally:
+            kapat(S)
+        return
     if tepsi_modu:          # Windows açılışında sessizce: açılış penceresi yok, sunucu hemen kurulur
         S = kur(webview, gizli=True, zemin=zemin)
         webview.start(icon=SIMGE)
@@ -82,6 +94,13 @@ def main():
         S = {}
         webview.start(lambda: baslat(webview, acilis_p, acilis.ADIM.get(ilk_dil, acilis.ADIM["tr"]), S, zemin), icon=SIMGE)
     kapat(S)
+
+
+def sistem_dili():
+    if WIN:
+        return "tr" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x1F else "en"
+    dil = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or locale.getlocale()[0] or ""
+    return "tr" if dil.lower().startswith("tr") else "en"
 
 
 def ortala(webview, en, boy):
@@ -132,11 +151,12 @@ def baslat(webview, acilis_p, metin, S, zemin):
             pass
 
 
-def kur(webview, gizli, zemin, adim=lambda *_: None):
+def kur(webview, gizli, zemin, adim=lambda *_: None, tepsili=True):
     """Sunucu, ana pencere, tepsi simgesi ve alarm. Ana pencere gizli oluşturulur."""
     import uvicorn
-    import pystray
-    from PIL import Image
+    if tepsili:
+        import pystray
+        from PIL import Image
 
     from istasyon import bildirim as yeni_bildirim
     from istasyon.alarm import Alarm
@@ -159,6 +179,11 @@ def kur(webview, gizli, zemin, adim=lambda *_: None):
         if sunucu.started:
             break
         time.sleep(0.1)
+    if not sunucu.started:
+        sunucu.should_exit = True
+        is_parcasi.join(2)
+        soket.close()
+        raise RuntimeError("Yerel sunucu başlatılamadı")
     adim("yorunge", 35)
     try:        # geçişleri önceden hesapla: arayüz açılınca liste beklemeden gelsin
         adim("gecis", 55)
@@ -168,9 +193,7 @@ def kur(webview, gizli, zemin, adim=lambda *_: None):
 
     def dil():
         d = app.state.ayar.al()["dil"]
-        if not d and WIN:
-            d = "tr" if ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3FF == 0x1F else "en"
-        return d or "en"
+        return d or sistem_dili()
 
     def m(k):
         return (TR if dil() == "tr" else EN)[k]
@@ -192,6 +215,17 @@ def kur(webview, gizli, zemin, adim=lambda *_: None):
             u.SetForegroundWindow(ctypes.c_void_p(h))
 
     def bildir(metin, sesli=False):
+        if LINUX:
+            try:
+                yeni_bildirim.linux_goster(m("ad"), metin)
+            except Exception:
+                logging.warning("Linux bildirimi gösterilemedi", exc_info=True)
+            if sesli:
+                try:
+                    yeni_bildirim.linux_ses()
+                except Exception:
+                    logging.warning("Linux alarm sesi çalınamadı", exc_info=True)
+            return
         try:
             try:
                 yeni_bildirim.goster(m("ad"), metin, goster)
@@ -214,6 +248,9 @@ def kur(webview, gizli, zemin, adim=lambda *_: None):
             tepsi.notify(metin, m("ad"))
 
     def kapanirken():
+        if not tepsili:
+            cikiyor.set()
+            return True
         # Windows kapanırken engel olma (SM_SHUTTINGDOWN)
         if cikiyor.is_set() or (WIN and ctypes.windll.user32.GetSystemMetrics(0x2000)):
             return True
@@ -225,7 +262,8 @@ def kur(webview, gizli, zemin, adim=lambda *_: None):
 
     def cik(*_):
         cikiyor.set()
-        tepsi.stop()
+        if tepsi is not None:
+            tepsi.stop()
         pencere.destroy()
 
     def ses_degis(*_):
@@ -245,28 +283,30 @@ def kur(webview, gizli, zemin, adim=lambda *_: None):
     pencere.events.closing += kapanirken
     app.state.pencere = lambda istek: threading.Thread(target=cik if istek == "kapat" else goster, daemon=True).start()
     alarm = Alarm(app.state.gecisler, app.state.ayar.al, {n: u["ad"] for n, u in UYDULAR.items()}, bildir, dil)
-    oge = pystray.MenuItem
-    tepsi = pystray.Icon("YerIstasyonu", Image.open(SIMGE), "OrbitShelter", pystray.Menu(
-        oge(lambda _: m("ac"), goster, default=True), oge(siradaki, None, enabled=False), pystray.Menu.SEPARATOR,
-        oge(lambda _: m("ses"), ses_degis, checked=lambda _: app.state.ayar.al()["alarm_ses"]),
-        oge(lambda _: m("baslat"), lambda *_: kisayol.acilista_yaz(not kisayol.acilista()), checked=lambda _: kisayol.acilista(), visible=WIN),
-        oge(lambda _: m("tarayici"), tarayici), pystray.Menu.SEPARATOR, oge(lambda _: m("cik"), cik)))
+    tepsi = None
+    if tepsili:
+        oge = pystray.MenuItem
+        tepsi = pystray.Icon("YerIstasyonu", Image.open(SIMGE), "OrbitShelter", pystray.Menu(
+            oge(lambda _: m("ac"), goster, default=True), oge(siradaki, None, enabled=False), pystray.Menu.SEPARATOR,
+            oge(lambda _: m("ses"), ses_degis, checked=lambda _: app.state.ayar.al()["alarm_ses"]),
+            oge(lambda _: m("baslat"), lambda *_: kisayol.acilista_yaz(not kisayol.acilista()), checked=lambda _: kisayol.acilista(), visible=WIN),
+            oge(lambda _: m("tarayici"), tarayici), pystray.Menu.SEPARATOR, oge(lambda _: m("cik"), cik)))
 
-    def tazele():
-        onceki = None
-        while not cikiyor.wait(10):
-            try:
-                yeni = (siradaki(), dil(), app.state.ayar.al()["alarm_ses"])
-                if yeni != onceki:      # yalnız değişince: açık menü elinden alınmasın
-                    onceki = yeni
-                    tepsi.title = f"{m('ad')}\n{yeni[0]}"
-                    tepsi.update_menu()
-            except Exception:
-                logging.exception("Tepsi menüsü yenilenemedi")
+        def tazele():
+            onceki = None
+            while not cikiyor.wait(10):
+                try:
+                    yeni = (siradaki(), dil(), app.state.ayar.al()["alarm_ses"])
+                    if yeni != onceki:      # yalnız değişince: açık menü elinden alınmasın
+                        onceki = yeni
+                        tepsi.title = f"{m('ad')}\n{yeni[0]}"
+                        tepsi.update_menu()
+                except Exception:
+                    logging.exception("Tepsi menüsü yenilenemedi")
 
-    tepsi.run_detached()
+        tepsi.run_detached()
+        threading.Thread(target=tazele, daemon=True).start()
     baglanti.port_yaz(VERI, port)
-    threading.Thread(target=tazele, daemon=True).start()
     threading.Thread(target=alarm.surekli, args=(cikiyor,), daemon=True).start()
 
     def ucak_bekci():
@@ -314,7 +354,12 @@ def kapat(S):
     if S.get("sunucu"):
         S["sunucu"].should_exit = True
         S["is"].join(8)
-    os._exit(0)
+    if WIN:
+        os._exit(0)
+    try:
+        os.remove(os.path.join(VERI, "port.txt"))
+    except FileNotFoundError:
+        pass
 
 
 if __name__ == "__main__":
