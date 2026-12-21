@@ -79,9 +79,38 @@ export function uydulariCiz(canli, bilgi, secili, sec) {
     m.kutu.classList.toggle('sec', +n === secili);
     if (+n === secili) kaplama(u, bilgi[n].renk);
   }
+  adlariAyir(secili);
+}
+
+// Yakın uyduların adları üst üste binmesin: önce yanına, olmazsa altına ya da üstüne; yer yoksa ad gizlenir (üstüne gelince çıkar)
+function adlariAyir(secili) {
+  const l = [...isaret].map(([n, m]) => ({ n: +n, m, p: harita.latLngToLayerPoint(m.getLatLng()) })).sort((a, b) => (b.n === secili) - (a.n === secili));
+  const dolu = l.map(({ n, p }) => ({ n, x1: p.x - 13, x2: p.x + 13, y1: p.y - 13, y2: p.y + 13 }));
+  for (const { n, m, p } of l) {
+    const ad = m.kutu.lastElementChild, en = ad.offsetWidth;
+    const yer = [0, 17, -17].find(k => {
+      const r = { n, x1: p.x + 14, x2: p.x + 20 + en, y1: p.y + k - 8, y2: p.y + k + 8 };
+      if (dolu.some(d => d.n !== n && r.x1 < d.x2 && r.x2 > d.x1 && r.y1 < d.y2 && r.y2 > d.y1)) return false;
+      dolu.push(r); return true;
+    });
+    ad.style.transform = yer ? `translateY(${yer}px)` : '';
+    m.kutu.classList.toggle('adsiz', yer === undefined && n !== secili);
+  }
+}
+
+// Her harita türü kendi görünümünü hatırlar: takip dünyayı, uçak, gemi, APRS ve röle sayfaları çevreni gösterir
+const gorunumler = {};
+let gorunumAdi = 'dunya';
+export function gorunum(ad, a) {
+  if (ad === gorunumAdi) return;
+  gorunumler[gorunumAdi] = [harita.getCenter(), harita.getZoom()];
+  gorunumAdi = ad;
+  const g = gorunumler[ad] ?? (a.enlem === null ? null : [[a.enlem, a.boylam], 7]);
+  if (g) harita.setView(...g, { animate: false });
 }
 
 export function evKoy(a) {
+  if (ev && a.enlem !== null && ev.getLatLng().distanceTo([a.enlem, a.boylam]) > 1000) delete gorunumler.yakin;      // konum değişti
   ev?.remove(); ev = null;
   if (a.enlem === null) return;
   ev = L.marker([a.enlem, a.boylam], { icon: L.divIcon({ className: '', html: h('div', { class: 'ev-im' }), iconSize: [14, 14] }), title: a.cagri || t('Konumun') }).addTo(harita);

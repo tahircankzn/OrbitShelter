@@ -1,8 +1,9 @@
 // Kule: geçişi baştan sona yöneten ekran (radar, geri sayım, görüşme yardımcısı, ses kaydı).
-import { $, h, api, dene, bildir, saat, kalan, yon, frek, onayla } from './ortak.js';
+import { $, $$, h, api, dene, bildir, saat, kalan, yon, frek, onayla } from './ortak.js';
 import { t } from './dil.js';
 import { ikon, uyduIkon } from './simge.js';
 import { konus, adOku } from './anons.js';
+import { otoUydu } from './telsiz.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (ad, oz, metin) => { const e = document.createElementNS(NS, ad); for (const k in oz) e.setAttribute(k, oz[k]); if (metin !== undefined) e.textContent = metin; return e; };
@@ -39,6 +40,66 @@ export function kuleKur(kaynak, eylem) {
   setInterval(() => { if ((acik() && !document.hidden) || kayit.ad) api('ses').then(d => { kayit = d; kayitYaz(); }).catch(() => {}); }, 1000);
 }
 
+// Sağdaki telsiz sütunu: telsizin ekranı, canlı SSTV ve hızlı defter. Dar pencerede rehberle sekmeli durur.
+let telsizSutun = null, sonGecis = null;
+export function kuleTelsiz(telsiz, sstv) {
+  const kok = $('[data-p=kule]');
+  if (!telsizSutun) {
+    const sekme = h('div', { class: 'k-sekme t-psekme' }, [['Rehber', false], ['Telsiz ve defter', true]].map(([yazi, tel]) => h('button', { class: tel ? '' : 'acik', onclick: e => {
+      kok.classList.toggle('tel-acik', tel);
+      for (const b of sekme.children) b.classList.toggle('acik', b === e.currentTarget);
+    } }, yazi)));
+    telsizSutun = h('div', { class: 'k-tel' }, h('div', { id: 'k-tel-telsiz' }), h('div', { id: 'k-tel-sstv' }), hizliDefter());
+    kok.append(telsizSutun, sekme);
+    kok.classList.add('uclu');
+  }
+  $('#k-tel-telsiz').replaceChildren(telsiz);
+  $('#k-tel-sstv').replaceChildren(sstv);
+  kuleCiz();
+}
+
+// Çağrı işaretini yaz, Enter: uydu, saat ve frekans kendiliğinden dolar. Yalnız süren ya da yeni biten geçiş için.
+function hizliDefter() {
+  const f = h('form', { id: 'k-hizli', class: 'k-hizli' },
+    h('div', { class: 'bas' }, h('h3', {}, 'Hızlı defter'), h('button', { class: 'dg kucuk', type: 'button', onclick: () => $('#k-deftere').click() }, 'Defteri aç')),
+    h('div', { class: 'k-hizli-giris' }, h('input', { name: 'cagri', required: true, maxLength: 20, autocomplete: 'off', spellcheck: false, placeholder: t('Çağrı işareti'), 'aria-label': t('Çağrı işareti') }),
+      h('input', { name: 'kare', maxLength: 8, autocomplete: 'off', spellcheck: false, placeholder: t('Kare'), 'aria-label': t('Kare') }), h('button', { class: 'dg ana' }, 'Kaydet')),
+    h('p', { class: 'not', id: 'k-hizli-not' }));
+  f.addEventListener('submit', dene(async e => {
+    e.preventDefault();
+    const b = defterBilgi(), al = n => f.elements[n], dugme = $('.ana', f);
+    if (!b || dugme.disabled) return;
+    const cagri = al('cagri').value.trim().toUpperCase();
+    dugme.disabled = true;
+    try { await api('kayit/qso', 'POST', { cagri, mhz: b.mhz, mod: 'FM', rst_g: '59', rst_a: '59', ad: '', yer: al('kare').value.trim().toUpperCase(), utc: '', notlar: b.uydu }); }
+    finally { dugme.disabled = false; }
+    bildir(t('{0} deftere yazıldı', cagri));
+    f.reset(); al('cagri').focus();
+  }));
+  return f;
+}
+// Deftere gönderme frekansı yazılır (ADIF'te FREQ kendi frekansındır); yalnız dinlenen kanalda dinleme frekansı
+function defterBilgi() {
+  const { D } = S.kaynak(), an = Date.now() / 1000;
+  if (!sonGecis || an - sonGecis.son > 900) return null;
+  const f = kanalSec(sonGecis);
+  return f.mod === 'FM' ? { uydu: D.uydular[sonGecis.norad].ad, mhz: ((f.cikis_hz ?? f.hz) / 1e6).toFixed(3) } : null;
+}
+function hizliYaz() {
+  const f = $('#k-hizli'); if (!f) return;
+  const b = defterBilgi();
+  for (const x of $$('.k-hizli-giris > *', f)) if (x.tagName === 'INPUT') x.disabled = !b;
+  $('.ana', f).hidden = !b;
+  $('#k-hizli-not').textContent = b ? t('{0}, {1} MHz, 59. Saat kendiliğinden yazılır.', b.uydu, b.mhz) : t('Uydu geçişi başlayınca açılır.');
+}
+
+// Otomatik kanal çalışıyorsa telsiz röle kanalındadır: ekran ve defter de onu göstersin
+const kanalNo = g => {
+  const { D, frekNo } = S.kaynak(), b = D.uydular[g.norad], role = b.inis.findIndex(f => f.cikis_hz);
+  if (role >= 0 && otoUydu() === b.ad) return role;
+  return g.norad === D.ayar.takip ? frekNo : g.norad === 25544 ? 1 : 0;      // ISS'in rölesi varsayılan, ses kanalı yalnız etkinlikte açık
+};
+const kanalSec = g => S.kaynak().D.uydular[g.norad].inis[kanalNo(g)];
 const ad = g => S.kaynak().D.uydular[g.norad].ad;
 // Süren ya da sıradaki geçiş; kullanıcı listeden birini seçtiyse o
 function hedef() {
@@ -50,6 +111,8 @@ function hedef() {
 export function kuleCiz(zorla) {
   if (!S || !acik()) return;
   const { D, canli, gecisler } = S.kaynak(), g = hedef(), kok = $('[data-p=kule]');
+  if (g && g.bas <= Date.now() / 1000) sonGecis = g;
+  hizliYaz();
   if (zorla) cizilen = adimAnahtar = '';
   kok.classList.toggle('bos-kule', !g);
   if (!g) {
@@ -77,8 +140,7 @@ export function kuleCiz(zorla) {
   $('#k-ok').style.transform = `rotate(${yonAz}deg)`;
   $('#k-simdi').setAttribute('transform', `translate(${Math.min(1, Math.max(0, (an - g.bas) / (g.son - g.bas))) * 400} 0)`);
 
-  // frekans: ISS'in rölesi varsayılan, ses kanalı yalnız etkinlikte açık
-  const no = g.norad === D.ayar.takip ? S.kaynak().frekNo : g.norad === 25544 ? 1 : 0, f = b.inis[no];
+  const no = kanalNo(g), f = b.inis[no];
   const hz = gor && c.doppler ? c.doppler[no] : f.mod === 'FM' ? f.hz * DOGUS : f.hz, [p, q] = frek(hz);
   $('#k-frek').replaceChildren(p, h('small', {}, q));
   $('#k-telsiz').textContent = f.mod === 'FM' ? t(gor ? 'Telsize yaz: {0}' : 'Doğuşta yaz: {0}', adimla(hz)) : '';

@@ -22,6 +22,10 @@ _Görüntüler deneme verisiyle alındı._
 Yan menüde dört grup var: **Uydular** (Takip, Kule, Rozetler), **Trafik** (Uçaklar, APRS, Gemiler),
 **İstasyon** (Telsiz, Röleler, Defter, Kayıtlar) ve **Ayarlar**. Grubun sayfaları üstte sekme olarak açılır.
 
+**Kule** geçişi tek ekrandan yönetir: gökyüzü, anten yönü, telsizin canlı ekranı, otomatik kanal, SSTV ve hızlı
+defter yan yana durur. Çağrı işaretini yazıp Enter'a basınca uydu, saat ve frekans deftere kendiliğinden yazılır.
+Klavyede `1`-`4` menü gruplarını, `K` Kule'yi açar.
+
 ## Kurulum ve çalıştırma (Windows)
 
 ```powershell

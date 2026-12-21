@@ -1,4 +1,4 @@
-// Canlı SSTV kutusu (Telsiz sayfasında sekme): ses gelirken resim satır satır oluşur.
+// Canlı SSTV kutusu (Telsiz sayfasında sekme, Kule'de bölüm; aynı kutu açık olan sayfaya taşınır): ses gelirken resim satır satır oluşur.
 import { $, h, api, dene } from './ortak.js';
 import { t } from './dil.js';
 
@@ -14,7 +14,7 @@ export async function sstvKutusu(kayitlariAc) {
       h('div', { class: 'hap', id: 'sc-durum' }, h('i'), h('span')),
       h('p', { class: 'not', id: 'sc-uyari', hidden: true }),
       h('img', { id: 'sc-resim', alt: t('Gelen SSTV resmi'), hidden: true }),
-      h('p', { class: 'not' }, 'Telsizi 145.800 FM\'e al (ISS), sesini aç, bilgisayarın mikrofonuna yaklaştır ya da ses kablosu kullan. USB kablosu ses taşımaz. Mikrofonu Ayarlar\'dan seçebilirsin.'),
+      h('p', { class: 'not sc-aciklama' }, 'Telsizi 145.800 FM\'e al (ISS), sesini aç, bilgisayarın mikrofonuna yaklaştır ya da ses kablosu kullan. USB kablosu ses taşımaz. Mikrofonu Ayarlar\'dan seçebilirsin.'),
       h('div', {}, h('button', { class: 'dg kucuk', onclick: kayitlariAc }, 'Kaydedilen resimler')));
   }
   try { d = await api('sstv/canli'); ciz(); } catch { /* sunucu durumu üst barda görünür */ }
@@ -25,6 +25,7 @@ export async function sstvKutusu(kayitlariAc) {
 
 async function dongu() {
   if (kutu.isConnected && kutu.offsetParent && !document.hidden) try { d = await api('sstv/canli'); ciz(); } catch { /* üst barda görünür */ }
+  clearTimeout(zaman);
   zaman = setTimeout(dongu, 700);
 }
 

@@ -5,7 +5,7 @@ import * as harita from './harita.js';
 import { ucakSayfasi, sayfaDegisti } from './ucaklar.js';
 import { roleHaritasi, roleSayfaDegisti } from './roleler.js';
 import { uyduIkon } from './simge.js';
-import { kuleKur, kuleCiz, anonsBak } from './kule.js';
+import { kuleKur, kuleCiz, anonsBak, kuleTelsiz } from './kule.js';
 import { rozetBak, rozetSayfasi, kayitSayfasi, kartSayfasi } from './rozetler.js';
 import { ses } from './anons.js';
 import { defterSayfasi, roleSayfasi } from './kayitlar.js';
@@ -13,7 +13,7 @@ import { bantKutusu, tropoKutusu } from './bandplan.js';
 import { aprsSayfasi, aprsSayfaDegisti } from './aprs.js';
 import { gemiSayfasi, gemiSayfaDegisti } from './gemiler.js';
 import { sstvKutusu } from './sstv.js';
-import { telsizKutusu, telsizSayfaDegisti, telsizUydu } from './telsiz.js';
+import { telsizKutusu, telsizMini, telsizSayfaDegisti, telsizUydu } from './telsiz.js';
 
 let D = null, canli = {}, gecisler = [], seciliGecis = null, frekNo = 0;
 const yenileyici = {};
@@ -33,6 +33,8 @@ for (const [ad, bas, ...alt] of GRUPLAR) {
   b.lastChild.data = ad;
 }
 $('.ust .marka').after(sekmeler);
+if (GRUPLAR.length) $('.ust .saat').before($('#bant'));        // duyuru içeriğin üstünü kapatmasın
+$('#bant').onclick = () => sayfaAc('kule');
 $$('button', sekmeler).forEach(b => { b.hidden = b.dataset.g !== 'takip'; b.classList.toggle('acik', b.dataset.s === 'takip'); });
 function sayfaAc(s) {
   const ust = { rehber: 'roleler', kart: 'takip' }[s] ?? s, bas = grupBasi[ust] ?? ust;
@@ -40,12 +42,21 @@ function sayfaAc(s) {
   $$('#ray button').forEach(b => b.classList.toggle('acik', b.dataset.s === bas));
   $$('button', sekmeler).forEach(b => { b.hidden = b.dataset.g !== bas; b.classList.toggle('acik', b.dataset.s === ust); });
   $$('[data-p]').forEach(p => { p.hidden = p.dataset.p !== s; });
-  if (['takip', 'ucaklar', 'roleler', 'aprs', 'gemiler'].includes(s)) harita.boyutla();
+  const yakin = ['ucaklar', 'roleler', 'aprs', 'gemiler'].includes(s);
+  if (yakin || s === 'takip') { harita.boyutla(); harita.gorunum(yakin ? 'yakin' : 'dunya', D.ayar); }
   sayfaDegisti(s); roleSayfaDegisti(s); aprsSayfaDegisti(s); gemiSayfaDegisti(s); telsizSayfaDegisti(s);
-  harita.uyduYolu(!['ucaklar', 'roleler', 'aprs', 'gemiler'].includes(s));
+  harita.uyduYolu(!yakin);
   yenileyici[s]?.();
 }
 $$('[data-git]').forEach(b => { b.onclick = () => sayfaAc(b.dataset.git); });
+// Klavye: 1-4 yan menü grupları, K Kule ekranı. Yazı alanındayken ve telsizin ekranı seçiliyken karışmaz.
+if (GRUPLAR.length) {
+  const gruplar = $$('#ray button[data-s]:not(.alt)');
+  addEventListener('keydown', e => {
+    if (!D || e.defaultPrevented || e.repeat || e.ctrlKey || e.altKey || e.metaKey || e.target.closest?.('input, select, textarea, canvas, [contenteditable]') || $('dialog[open]')) return;
+    if (e.key.toLowerCase() === 'k') sayfaAc('kule'); else if (/^[1-9]$/.test(e.key)) gruplar[e.key - 1]?.click();
+  });
+}
 $('#ray').addEventListener('click', e => { const b = e.target.closest('button'); if (b) sayfaAc(sonSayfa[b.dataset.s] ?? b.dataset.s); });
 
 // ---------------------------------------------------------------- durum
@@ -331,13 +342,19 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { cl
 
 { const ilk = (await api('durum')).ayar; dilAyarla(ilk.dil); document.documentElement.dataset.tema = ilk.tema || ''; }
 sayfayiCevir();
+if (GRUPLAR.length) $$('#ray button[data-s]:not(.alt)').forEach((b, i) => { b.title = t('Kısayol: {0}', i + 1); });
 await durumAl();
 seciciDoldur(); harita.evKoy(D.ayar); harita.yerAdlari(D.ayar.yer_adlari); gecisCiz(); gokCiz();
 yenileyici.defter = defterSayfasi($('[data-p=defter]'), D.modlar, () => sayfaAc('ayarlar'));
 yenileyici.rehber = roleSayfasi($('[data-p=rehber]'));
 yenileyici.roleler = dene(() => roleHaritasi(D.ayar));
 ucakSayfasi(); aprsSayfasi(); gemiSayfasi();
-yenileyici.kule = () => kuleCiz(true);
+yenileyici.kule = dene(async () => {
+  kuleCiz(true);
+  if (!GRUPLAR.length) return;                                   // telefonda telsiz ve canlı SSTV yok
+  const [telsiz, sstv] = await Promise.all([telsizMini(() => sayfaAc('telsiz')), sstvKutusu(() => sayfaAc('kayitlar'))]);
+  kuleTelsiz(telsiz, sstv);
+});
 yenileyici.kayitlar = kayitSayfasi($('[data-p=kayitlar]'));
 yenileyici.rozetler = rozetSayfasi($('[data-p=rozetler]'));
 yenileyici.kart = kartSayfasi($('[data-p=kart]'), () => D, () => sayfaAc('takip'));

@@ -7,7 +7,7 @@ const TUSLAR = [['menu', 'M'], ['yukari', '▲'], ['asagi', '▼'], ['cikis', 'E
 const KLAVYE = { Enter: 'menu', Escape: 'cikis', ArrowUp: 'yukari', ArrowDown: 'asagi', ArrowLeft: 'asagi', ArrowRight: 'yukari', '*': 'yildiz', '#': 'f', f: 'f', F: 'f' };
 const UZUN_MS = 500;
 let kanalListesi = null, uyduAnahtar = '';
-let kutu = null, acik = false, d = null, kare = -1, kayitNo = -1, zaman = 0, okunuyor = false, otoBekle = false;
+let kutu = null, mini = null, acik = false, d = null, kare = -1, kayitNo = -1, zaman = 0, okunuyor = false, otoBekle = false;
 
 const bas = dene((tus, uzun) => api('telsiz', 'POST', { is: 'tus', tus, uzun }));
 
@@ -20,6 +20,12 @@ function tusDugmesi(ad, yazi, sinif = '') {
     onpointerleave: birak, onpointercancel: birak, oncontextmenu: e => e.preventDefault(),
     onclick: e => { if (e.detail === 0) bas(ad, false); } }, yazi);      // klavyeyle (Enter/boşluk) basıldı
 }
+
+const baglanDegis = dene(async () => { d = await api('telsiz', 'POST', { is: d?.acik ? 'kes' : 'baglan' }); ciz(); });
+const kilitKutusu = () => h('div', { class: 't-kilit', hidden: true }, h('span', {}, 'Telsizin tuşları kilitli.'),
+  h('button', { class: 'dg kucuk', onclick: dene(async () => { d = await api('telsiz', 'POST', { is: 'kilit_ac' }); ciz(); }) }, 'Kilidi aç'));
+const otoKutusu = () => h('div', { class: 't-oto' }, h('label', { class: 'yan' }, h('input', { type: 'checkbox', class: 't-oto-tik', onchange: otoDegis }), 'Uydu geçişinde kanalı otomatik değiştir'),
+  h('div', { class: 'hap t-oto-durum' }, h('i'), h('span')));
 
 function kur() {
   const cv = h('canvas', { width: 128, height: 64, tabIndex: 0, role: 'img', 'aria-label': t('Telsizin ekranı'), onclick: () => cv.focus(), onkeydown: e => {
@@ -34,11 +40,10 @@ function kur() {
     h('div', { id: 't-kanallar' }));
   return h('div', { class: 't-kutu' },
     h('div', { class: 't-sol' },
-      h('div', { class: 'bas' }, h('h3', {}, 'Telsiz ekranı'), h('div', { class: 'hap', id: 't-durum' }, h('i'), h('span')),
-        h('button', { class: 'dg ana', id: 't-baglan', onclick: dene(async () => { d = await api('telsiz', 'POST', { is: d?.acik ? 'kes' : 'baglan' }); ciz(); }) }, 'Bağlan')),
+      h('div', { class: 'bas' }, h('h3', {}, 'Telsiz ekranı'), h('div', { class: 'hap t-durum' }, h('i'), h('span')),
+        h('button', { class: 'dg ana t-baglan', onclick: baglanDegis }, 'Bağlan')),
       h('div', { class: 't-govde' },
-        h('div', { class: 't-ekran kapali' }, cv, h('div', { class: 't-isik' }),
-          h('div', { class: 't-kilit', hidden: true }, h('span', {}, 'Telsizin tuşları kilitli.'), h('button', { class: 'dg kucuk', onclick: dene(async () => { d = await api('telsiz', 'POST', { is: 'kilit_ac' }); ciz(); }) }, 'Kilidi aç'))),
+        h('div', { class: 't-ekran kapali' }, cv, h('div', { class: 't-isik' }), kilitKutusu()),
         h('div', { class: 't-tus', role: 'group', 'aria-label': t('Telsizin tuşları') }, tusDugmesi('yan1', 'S1', 'genis'), tusDugmesi('yan2', 'S2', 'genis'), TUSLAR.map(x => tusDugmesi(...x)))),
       h('details', { class: 't-bilgi' }, h('summary', {}, 'Kullanım ve güvenlik'),
         h('p', { class: 'not' }, 'Uzun basmak için tuşu basılı tut. Ekrana tıklarsan klavyeyi de kullanabilirsin: rakamlar, Enter (M), Esc, oklar, * ve F.'),
@@ -47,9 +52,17 @@ function kur() {
         h('p', { class: 'not' }, 'Otomatik kanal: uydu doğmadan az önce ilk kanala, geçerken Doppler\'e göre sıradaki kanala geçer; bitince eski kanalına döner. Yalnız röle çalışan uydular ve alarm verdiklerin içindir. Telsiz ana ekranda ve kanal modunda kalsın. Sen konuşurken kanal değişmez; yayını yalnız sen başlatırsın.'))),
     h('div', { class: 't-sag' },
       h('div', { class: 't-uydu', id: 't-uydu' }),
-      h('div', { class: 't-oto' }, h('label', { class: 'yan' }, h('input', { type: 'checkbox', id: 't-oto', onchange: otoDegis }), 'Uydu geçişinde kanalı otomatik değiştir'),
-        h('div', { class: 'hap', id: 't-oto-durum' }, h('i'), h('span'))),
+      otoKutusu(),
       panel));
+}
+
+// Kule'deki küçük telsiz: aynı bağlantı, ekran, kanal okları ve otomatik kanal
+function miniKur(sayfayiAc) {
+  return h('div', { class: 't-mini' },
+    h('div', { class: 'bas' }, h('h3', {}, 'Telsiz'), h('div', { class: 'hap t-durum' }, h('i'), h('span')), h('button', { class: 'dg kucuk ana t-baglan', onclick: baglanDegis }, 'Bağlan')),
+    h('div', { class: 't-ekran kapali' }, h('canvas', { width: 128, height: 64, role: 'img', 'aria-label': t('Telsizin ekranı'), title: t('Telsiz sayfasını aç'), onclick: sayfayiAc }), kilitKutusu()),
+    h('div', { class: 't-mini-alt' }, tusDugmesi('asagi', '▼'), tusDugmesi('yukari', '▲'), h('div', { class: 't-isik' })),
+    otoKutusu());
 }
 
 // sağ alttaki sekmeli pano: Kanallar her zaman, ötekiler sayfa her açıldığında yeniden kurulur
@@ -100,10 +113,10 @@ const otoDegis = dene(async e => {
   try { d = await api('telsiz', 'POST', { is: 'oto', acik: k.checked }); }
   finally { otoBekle = false; k.checked = !!d?.oto?.acik; ciz(); }
 });
-function otoCiz(o) {
-  const k = $('#t-oto', kutu), e = $('#t-oto-durum', kutu);
+function otoCiz(o, yer) {
+  const k = $('.t-oto-tik', yer), e = $('.t-oto-durum', yer);
   if (!otoBekle) { k.checked = o.acik; k.disabled = !d.bagli && !o.acik; }
-  e.className = 'hap ' + (o.hata ? 'kotu' : o.uyari ? 'uyari' : o.acik ? 'iyi' : '');
+  e.className = 'hap t-oto-durum ' + (o.hata ? 'kotu' : o.uyari ? 'uyari' : o.acik ? 'iyi' : '');
   e.hidden = !(o.acik || o.hata || otoBekle);
   $('span', e).textContent = otoBekle ? t('Telsiz okunuyor…') : o.hata ? t(o.hata) : o.uydu ? t('{0} için kanal {1}', o.uydu, `${o.kanal.no} ${o.kanal.ad}`)
     : (o.sonraki ? t('Sıradaki: {0}, {1}', o.sonraki.ad, `${gun(o.sonraki.bas)} ${saat(o.sonraki.bas)}`) : t('Yakında uygun geçiş yok')) + (o.uyari ? ' · ' + t(o.uyari) : '');
@@ -167,17 +180,27 @@ const kanalOku = dene(async () => {
 });
 
 export async function telsizKutusu(ekler = []) {
-  try { d = await api('telsiz'); } catch { return ''; }      // telefon sürümünde bu bölüm yok
-  const ilk = !kutu;
-  if (ilk) kutu = kur();
+  if (!await hazirla()) return '';      // telefon sürümünde bu bölüm yok
   panoKur(ekler);
-  if (ilk) kanalCiz((await api('telsiz/kanallar')).kanallar);
   ciz();
   return kutu;
 }
+async function hazirla() {
+  try { d = await api('telsiz'); } catch { return false; }
+  if (!kutu) { kutu = kur(); kanalCiz((await api('telsiz/kanallar')).kanallar); }
+  return true;
+}
+// Otomatik kanalın şu an izlediği uydu (telsiz onun röle kanalında)
+export const otoUydu = () => d?.bagli && d.oto?.acik ? d.oto.uydu : null;
+export async function telsizMini(sayfayiAc) {
+  if (!await hazirla()) return '';
+  mini ??= miniKur(sayfayiAc);
+  ciz();
+  return mini;
+}
 export function telsizSayfaDegisti(s) {
   const once = acik;
-  acik = s === 'telsiz';
+  acik = s === 'telsiz' || s === 'kule';
   if (acik && !once) dongu();
 }
 
@@ -191,28 +214,31 @@ async function dongu() {
   zaman = setTimeout(dongu, d?.acik ? 150 : 500);
 }
 
+const yerler = () => [kutu, mini].filter(Boolean);
 function ekranCiz(b64) {
-  const b = atob(b64), g = $('canvas', kutu).getContext('2d'), r = g.createImageData(128, 64);
+  const b = atob(b64), r = new ImageData(128, 64);
   for (let i = 0; i < 8192; i++) {
     const dolu = b.charCodeAt(i >> 3) >> (i & 7) & 1;
     r.data.set(dolu ? [28, 19, 0, 255] : [255, 176, 0, 255], i * 4);
   }
-  g.putImageData(r, 0, 0);
+  for (const yer of yerler()) $('canvas', yer).getContext('2d').putImageData(r, 0, 0);
 }
 
 function ciz() {
   if (d.ekran) { ekranCiz(d.ekran); kare = d.kare; }
-  otoCiz(d.oto);
-  $('.t-kilit', kutu).hidden = !d.kilit;
   if (d.kayit) { kayitCiz(d.kayit); kayitNo = d.kayit_no; }
   $('#t-oku', kanalPanel).disabled = okunuyor || !d.bagli;
-  $('#t-durum', kutu).className = 'hap ' + (d.bagli ? 'iyi' : d.hata ? 'kotu' : d.acik ? 'uyari' : '');
-  $('#t-durum span', kutu).textContent = d.bagli ? t('Bağlı · {0}', d.port) : t(d.hata || (d.acik ? 'Bağlanıyor…' : 'Bağlı değil'));
-  const b = $('#t-baglan', kutu);
-  b.textContent = t(d.acik ? 'Bağlantıyı kes' : 'Bağlan'); b.classList.toggle('ana', !d.acik);
-  $('.t-ekran', kutu).classList.toggle('kapali', !d.bagli);
-  const isik = $('.t-isik', kutu);
-  isik.className = 't-isik' + (d.gonderiyor ? ' gonder' : d.aliyor ? ' al' : '');
-  isik.textContent = d.gonderiyor ? t('GÖNDERİYOR') : d.aliyor ? t('ALIYOR') : d.uyku ? t('Telsiz uykuda') : '';
-  for (const x of kutu.querySelectorAll('[data-tus]')) x.disabled = !d.bagli;
+  for (const yer of yerler()) {
+    otoCiz(d.oto, yer);
+    $('.t-kilit', yer).hidden = !d.kilit;
+    $('.t-durum', yer).className = 'hap t-durum ' + (d.bagli ? 'iyi' : d.hata ? 'kotu' : d.acik ? 'uyari' : '');
+    $('.t-durum span', yer).textContent = d.bagli ? t('Bağlı · {0}', d.port) : t(d.hata || (d.acik ? 'Bağlanıyor…' : 'Bağlı değil'));
+    const b = $('.t-baglan', yer);
+    b.textContent = t(d.acik ? 'Bağlantıyı kes' : 'Bağlan'); b.classList.toggle('ana', !d.acik);
+    $('.t-ekran', yer).classList.toggle('kapali', !d.bagli);
+    const isik = $('.t-isik', yer);
+    isik.className = 't-isik' + (d.gonderiyor ? ' gonder' : d.aliyor ? ' al' : '');
+    isik.textContent = d.gonderiyor ? t('GÖNDERİYOR') : d.aliyor ? t('ALIYOR') : d.uyku ? t('Telsiz uykuda') : '';
+    for (const x of yer.querySelectorAll('[data-tus]')) x.disabled = !d.bagli;
+  }
 }

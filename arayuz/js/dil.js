@@ -120,6 +120,17 @@ const EN = {
   'Gönderme frekansı sayı olmalı': 'Transmit frequency must be a number', 'Gönderme frekansı geçersiz': 'Invalid transmit frequency', 'Ton sayı olmalı': 'Tone must be a number', 'Ton 60 ile 260 Hz arasında olmalı': 'Tone must be between 60 and 260 Hz',
   'Gönderme frekansı amatör bant dışında (144-146 veya 430-440 MHz)': 'Transmit frequency is outside the IARU Region 1 amateur bands (144-146 or 430-440 MHz)', 'Dosya çok büyük': 'File is too large',
   'CSV başlıkları eksik: en az ad ve dinle olmalı': 'CSV headers missing: at least ad and dinle are required', 'Kayıt yok': 'Entry not found',
+  'Kule ekranını aç': 'Open the Tower screen',
+  'Kısayol: {0}': 'Shortcut: {0}',
+  'Telsiz sayfasını aç': 'Open the Radio page',
+  'Rehber': 'Guide',
+  'Telsiz ve defter': 'Radio and log',
+  'Hızlı defter': 'Quick log',
+  'Defteri aç': 'Open logbook',
+  'Kare': 'Grid',
+  '{0} deftere yazıldı': '{0} logged',
+  '{0}, {1} MHz, 59. Saat kendiliğinden yazılır.': '{0}, {1} MHz, 59. The time is filled in for you.',
+  'Uydu geçişi başlayınca açılır.': 'Opens when a satellite pass starts.',
 };
 const ALAN = { Enlem: 'Latitude', Boylam: 'Longitude', Rakım: 'Height', 'En az yükseklik': 'Minimum elevation', 'Alarm süresi': 'Alarm time' };
 
@@ -150,5 +161,6 @@ export function sayfayiCevir() {
   const g = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n; (n = g.nextNode());) { const s = n.data.trim(); if (s && t(s) !== s) n.data = n.data.replace(s, t(s)); }
   document.querySelectorAll('[placeholder]').forEach(e => { e.placeholder = t(e.placeholder); });
+  document.querySelectorAll('[title]').forEach(e => { e.title = t(e.title); });
   document.querySelectorAll('[aria-label]').forEach(e => e.setAttribute('aria-label', t(e.getAttribute('aria-label'))));
 }
