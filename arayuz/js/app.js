@@ -12,6 +12,7 @@ import { defterSayfasi, roleSayfasi } from './kayitlar.js';
 import { bantKutusu, tropoKutusu } from './bandplan.js';
 import { aprsSayfasi, aprsSayfaDegisti } from './aprs.js';
 import { gemiSayfasi, gemiSayfaDegisti } from './gemiler.js';
+import { sstvKutusu } from './sstv.js';
 import { telsizKutusu, telsizSayfaDegisti, telsizUydu } from './telsiz.js';
 
 let D = null, canli = {}, gecisler = [], seciliGecis = null, frekNo = 0;
@@ -284,7 +285,7 @@ yenileyici.telsiz = dene(async () => {
   const portlar = h('div', {}, h('div', { class: 'bas' }, h('h3', {}, 'Seri portlar'), h('button', { class: 'dg kucuk', onclick: yenileyici.telsiz }, 'Portları yenile')),
     h('div', { class: 'tablo' }, p.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Port', 'Cihaz', 'USB kimliği'].map(x => h('th', {}, x)))),
       h('tbody', {}, p.map(x => h('tr', {}, h('td', { class: 'm' }, x.port), h('td', {}, x.ad), h('td', { class: 'm' }, usb(x)))))) : h('p', { class: 'bos' }, 'Bağlı seri port yok.')));
-  const ekler = [['Yayılım', await tropoKutusu()], ['Bant planı', await bantKutusu()], ['Portlar', portlar]];
+  const ekler = [['SSTV', await sstvKutusu(() => sayfaAc('kayitlar'))], ['Yayılım', await tropoKutusu()], ['Bant planı', await bantKutusu()], ['Portlar', portlar]];
   const k = await telsizKutusu(ekler);
   const s = $('[data-p=telsiz]');
   s.classList.toggle('t-sayfa', !!k);

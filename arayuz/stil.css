@@ -166,12 +166,16 @@ dialog .kotu { background: #8c2626; border-color: #b33; }
 .t-oto .hap { white-space: normal; }
 .t-liste { margin-top: 6px; }
 .t-panel { min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); border-top: 1px solid var(--cizgi); padding-top: 10px; gap: 10px; }
-.t-psekme { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--z2); justify-self: start; }
+.t-psekme { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border-radius: 9px; background: var(--z2); justify-self: start; }
 .t-psekme button { border: 0; background: none; color: var(--yazi2); padding: 5px 12px; border-radius: 7px; font: inherit; font-size: 13px; cursor: pointer; }
 .t-psekme button:hover { color: var(--yazi); }
 .t-psekme button.acik { background: var(--zemin); color: var(--amber); font-weight: 600; }
 .t-pic { min-height: 0; overflow: auto; }
 .t-pic .bant-plan, .t-pic > * > .bant-plan { margin: 0; }
+.sstv-canli { display: grid; gap: 8px; justify-items: start; }
+.sstv-canli > .bas, .sstv-canli > .seviye { width: 100%; }
+.sstv-canli > .bas h3 { flex: 1; }
+.sstv-canli img { max-width: 100%; max-height: 46vh; border-radius: 6px; border: 1px solid var(--cizgi); background: #161616; }
 .t-bilgi summary { cursor: pointer; color: var(--yazi2); font-size: 13px; }
 .t-bilgi[open] summary { margin-bottom: 6px; }
 @media (max-width: 1000px) {

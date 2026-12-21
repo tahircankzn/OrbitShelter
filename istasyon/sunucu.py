@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from serial.tools import list_ports
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import adsb, ais, aprs, bandplan, havalimani, otokanal, qsl, sstv, telsiz, tropo, yorunge
+from . import adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, sstv, telsiz, tropo, yorunge
 from .ayarlar import KOK, VERI, Ayarlar
 from .baglanti import BASLIK
 from .defter import MODLAR, Defter, adif
@@ -42,6 +42,7 @@ def olustur(klasor=VERI, cevrimici=True):
     onbellek = {"uydu": (None, {}), "gecis": (None, []), "hafta": (None, [])}
 
     sstv_klasor = os.path.join(klasor, "sstv")
+    canli_sstv = canlisstv.CanliSstv(sstv_klasor)
 
     def sstv_ara(ad):
         """Biten otomatik kayıtta SSTV resmi var mı (ISS etkinliklerinde kendiliğinden çıkar)."""
@@ -83,6 +84,7 @@ def olustur(klasor=VERI, cevrimici=True):
                 except ValueError:
                     logging.warning("Gemi modu geri yüklenemedi", exc_info=True)
         yield
+        canli_sstv.dur()
         kapaniyor.set()
         ses.dur()
         aprs_alici.dur()
@@ -313,6 +315,25 @@ def olustur(klasor=VERI, cevrimici=True):
     def ses_sil(ad: str):
         os.remove(ses_yolu(ad))
         return {"tamam": True}
+
+    @app.get("/api/sstv/canli")
+    def sstv_canli():
+        return canli_sstv.durum()
+
+    @app.post("/api/sstv/canli")
+    def sstv_canli_yonet(d: dict):
+        if d.get("is") in ("basla", "deneme"):
+            canli_sstv.basla(ayar.al()["mikrofon"], deneme=d["is"] == "deneme")
+        elif d.get("is") == "dur":
+            canli_sstv.dur()
+        else:
+            raise ValueError("Bilinmeyen istek")
+        return canli_sstv.durum()
+
+    @app.get("/api/sstv/canli/resim")
+    def sstv_canli_resim():
+        b = canli_sstv.png()
+        return Response(b, media_type="image/png", headers={"Cache-Control": "no-store"}) if b else Response(status_code=404)
 
     @app.post("/api/sstv/coz")
     def sstv_coz(d: dict):

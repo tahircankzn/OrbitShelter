@@ -81,6 +81,13 @@ yükleme, açılış logosu ve ek uygulamalar [UV Studio](https://armel.github.i
 Channels are read (never written); click one to switch to it. With *automatic channel* on, the radio steps through the satellite's
 + / = / − repeater channels following Doppler and returns to your channel after the pass. The app never presses PTT and sends no keys while you transmit.
 
+## Canlı SSTV
+
+**İstasyon → Telsiz → SSTV** sekmesinde **Dinlemeye başla**'ya basın: telsizin sesi mikrofondan ya da ses kablosundan alınır (USB kablosu ses taşımaz),
+resim gelirken satır satır oluşur ve bitince Kayıtlar sayfasına kaydedilir. PD50–PD290, Robot 36, Martin 1 ve Scottie 1 çözülür. **Deneme** düğmesi telsiz olmadan örnek bir resim çözer.
+
+**English.** On **Station → Radio → SSTV**, press **Start listening**; images appear line by line from the microphone or an audio cable and are saved when complete. **Demo** decodes a sample without a radio.
+
 ## QSL Studio
 
 - **Defter → QSL oluştur** ile bir görüşmeyi açın. Çağrı işareti Ayarlar’dan gelir. Defterde operatör çağrısı tutulmadığı için her kartta o görüşmede kullandığınız çağrıyı onaylayın. Eski bir çağrı işaretiyle kart hazırlamak için önce Ayarlar’da o çağrıyı seçin.
@@ -107,6 +114,7 @@ Channels are read (never written); click one to switch to it. With *automatic ch
 | `istasyon/roleler.py` | Türkiye röle listesi (DARD81 sayfasından, istenince) |
 | `istasyon/sunucu.py` | Yerel web sunucusu (yalnız 127.0.0.1) |
 | `istasyon/aprs.py`, `istasyon/sstv.py` | APRS ve SSTV çözme |
+| `istasyon/canlisstv.py` | Canlı SSTV: resim gelirken satır satır çözme |
 | `istasyon/telsiz.py` | F4HWN telsizle USB bağlantısı: ekran, tuşlar, kanal ve durum okuma |
 | `istasyon/otokanal.py` | Uydu geçişinde Doppler'e göre otomatik kanal |
 | `arayuz/` | Arayüz (Leaflet) |
