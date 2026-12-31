@@ -68,6 +68,25 @@ def main():
                     js("document.querySelector('.sekmeler [data-s=defter]').click()")
                     bekle(lambda: js("document.querySelector('.qsl-ac')?.textContent === 'Create QSL'"),
                           "English QSL action did not appear in the logbook")
+                    js("document.querySelector('.qsl-servis-ac').click()")
+                    bekle(lambda: js("document.querySelector('#qsl-servis input[name=cagri]')?.value === 'TA2ABC'"),
+                          "QSL service preview did not load the station callsign")
+                    js("""
+                        const form = document.querySelector('#qsl-servis form');
+                        form.elements.servis.value = 'lotw';
+                        form.elements.servis.dispatchEvent(new Event('input', { bubbles: true }));
+                        form.requestSubmit();
+                    """)
+                    bekle(lambda: js("document.querySelector('#qsl-servis pre')?.textContent.includes('<STATION_CALLSIGN:6>TA2ABC')"),
+                          "LoTW preview is missing the station callsign")
+                    assert js("document.querySelector('#qsl-servis section form').hidden")
+                    assert js("document.querySelector('#qsl-servis section p').textContent === 'Offline mode is active. Submissions are disabled.'")
+                    js("document.querySelector('#qsl-servis a[download]').click()")
+                    lotw_adi = indirilenler / "orbitshelter-lotw.adi"
+                    bekle(lambda: lotw_adi.exists() and b'<CALL:6>TA1ABC' in lotw_adi.read_bytes(),
+                          "GTK/WebKit did not download the selected LoTW ADIF")
+                    assert b"<NAME" not in lotw_adi.read_bytes()
+                    js("document.querySelector('#qsl-servis header button').click()")
                     js("document.querySelector('.qsl-ac').click()")
                     bekle(lambda: js("!!document.querySelector('#qsl-onay')"), "QSL Studio did not load the contact")
                     assert js("document.querySelector('#qsl-onay').click(); document.querySelector('#qsl-onay').checked"), "Callsign confirmation was not selected"
@@ -204,7 +223,7 @@ def main():
                     assert any(q["cagri"] == "TA6ABC" and q["mod"] == "FT8" for q in defter.liste("qso"))
                     js("document.querySelector('#wsjtx header button').click()")
                     bekle(lambda: js("!document.querySelector('#wsjtx')"), "WSJT-X dialog did not close")
-                    sonuc.append("PASS GTK/WebKit QSL, ADIF import, RF/Internet QSO forms, passive WSJT-X review, and server shutdown")
+                    sonuc.append("PASS GTK/WebKit QSL cards and services, ADIF import, RF/Internet QSO forms, WSJT-X review, and server shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

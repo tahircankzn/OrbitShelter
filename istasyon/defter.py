@@ -160,33 +160,44 @@ def ascii_yap(s):
     return re.sub(r"[^\x20-\x7e]", "?", s.translate(_TR).replace("\r", " ").replace("\n", " "))
 
 
+def adif_alanlari(q, cagri):
+    t = q["utc"]
+    mod, alt = ADIF_ALTMODLAR.get(q["mod"], (q["mod"], ""))
+    gonderilen_mhz, alinan_mhz = q.get("mhz"), q.get("alis_mhz")
+    grid = q.get("grid") or ""
+    # Beklemek, ADIF'te kart istendiği veya gönderim kuyruğuna alındığı anlamına gelmez.
+    giden = {"gonderildi": "Y", "istenmedi": "N"}.get(q.get("qsl_giden"), "")
+    gelen = {"alindi": "Y", "istenmedi": "I"}.get(q.get("qsl_gelen"), "")
+    return {
+        "CALL": q["cagri"], "QSO_DATE": t[:10].replace("-", ""), "TIME_ON": t[11:19].replace(":", ""),
+        "FREQ": mhz_metin(gonderilen_mhz), "BAND": bant(gonderilen_mhz),
+        "FREQ_RX": mhz_metin(alinan_mhz), "BAND_RX": bant(alinan_mhz),
+        "MODE": mod, "SUBMODE": alt, "RST_SENT": q["rst_g"], "RST_RCVD": q["rst_a"],
+        "NAME": q["ad"], "QTH": q["yer"], "COMMENT": q["notlar"],
+        "GRIDSQUARE": grid[:8], "GRIDSQUARE_EXT": grid[8:],
+        "PROP_MODE": q.get("yayilim"), "SAT_NAME": q.get("uydu_adi"),
+        "STATION_CALLSIGN": cagri, "QSL_SENT": giden, "QSL_RCVD": gelen,
+        "QSLSDATE": (q.get("gonderim_tarihi") or "").replace("-", "") if giden == "Y" else "",
+        "QSLRDATE": (q.get("alim_tarihi") or "").replace("-", "") if gelen == "Y" else "",
+    }
+
+
+def adif_satiri(alanlar):
+    parcalar = []
+    for ad, deger in alanlar.items():
+        v = "" if deger is None else ascii_yap(str(deger))
+        if v:
+            parcalar.append(f"<{ad}:{len(v)}>{v}")
+    return "".join(parcalar)
+
+
+def adif_belgesi(satirlar):
+    baslik = adif_satiri({"ADIF_VER": "3.1.4", "PROGRAMID": "OrbitShelter"})
+    return "OrbitShelter gorusme defteri\n" + baslik + "<EOH>\n" + "".join(satir + "\n" for satir in satirlar)
+
+
 def adif(qsolar, cagri=""):
-    def alan(ad, v):
-        v = "" if v is None else ascii_yap(str(v))
-        return f"<{ad}:{len(v)}>{v}" if v else ""
-    satir = ["OrbitShelter gorusme defteri", alan("ADIF_VER", "3.1.4") + alan("PROGRAMID", "OrbitShelter") + "<EOH>"]
-    for q in qsolar:
-        t = q["utc"]
-        mod, alt = ADIF_ALTMODLAR.get(q["mod"], (q["mod"], ""))
-        gonderilen_mhz, alinan_mhz = q.get("mhz"), q.get("alis_mhz")
-        grid = q.get("grid") or ""
-        # Beklemek, ADIF'te kart istendiği veya gönderim kuyruğuna alındığı anlamına gelmez.
-        giden = {"gonderildi": "Y", "istenmedi": "N"}.get(q.get("qsl_giden"), "")
-        gelen = {"alindi": "Y", "istenmedi": "I"}.get(q.get("qsl_gelen"), "")
-        gonderim = q.get("gonderim_tarihi") or ""
-        alim = q.get("alim_tarihi") or ""
-        satir.append("".join([
-            alan("CALL", q["cagri"]), alan("QSO_DATE", t[:10].replace("-", "")), alan("TIME_ON", t[11:19].replace(":", "")),
-            alan("FREQ", mhz_metin(gonderilen_mhz)), alan("BAND", bant(gonderilen_mhz)),
-            alan("FREQ_RX", mhz_metin(alinan_mhz)), alan("BAND_RX", bant(alinan_mhz)),
-            alan("MODE", mod), alan("SUBMODE", alt), alan("RST_SENT", q["rst_g"]), alan("RST_RCVD", q["rst_a"]),
-            alan("NAME", q["ad"]), alan("QTH", q["yer"]), alan("COMMENT", q["notlar"]),
-            alan("GRIDSQUARE", grid[:8]), alan("GRIDSQUARE_EXT", grid[8:]),
-            alan("PROP_MODE", q.get("yayilim")), alan("SAT_NAME", q.get("uydu_adi")),
-            alan("STATION_CALLSIGN", cagri), alan("QSL_SENT", giden), alan("QSL_RCVD", gelen),
-            alan("QSLSDATE", gonderim.replace("-", "") if giden == "Y" else ""),
-            alan("QSLRDATE", alim.replace("-", "") if gelen == "Y" else ""), "<EOR>"]))
-    return "\n".join(satir) + "\n"
+    return adif_belgesi(adif_satiri(adif_alanlari(q, cagri)) + "<EOR>" for q in qsolar)
 
 
 class Defter:

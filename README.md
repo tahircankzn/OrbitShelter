@@ -140,6 +140,18 @@ Dinleyici varsayılan olarak kapalıdır ve yalnızca `127.0.0.1` üzerinde çal
 
 **English.** Under **Logbook → WSJT-X review**, enable listening and set WSJT-X to the same port on **127.0.0.1**. OrbitShelter queues **Logged ADIF** events for review. Use **Add to logbook** to save a contact or **Skip** to dismiss it. Pending contacts last for the current session.
 
+### QRZ Logbook, eQSL ve LoTW
+
+Defterde paylaşacağınız görüşmenin yanındaki **QSL servisleri** düğmesini kullanın. Servisi ve görüşmede kullandığınız kendi çağrı işaretinizi seçin. Gerçek TX frekansı ve uydu görüşmelerinde uydu adı gerekir. **Gönderimi önizle** ile gidecek ADIF alanlarını görün. Her gönderim için **… servisine gönder** düğmesini ayrıca kullanın. Çevrimdışı modda önizleme ve LoTW ADIF indirmesi çalışır.
+
+- **QRZ Logbook** için ilgili defterin API anahtarı ve QRZ’nin gerekli gördüğü abonelik yetkisi gerekir. Her gönderim tek kayıt ekler ve yinelenen kayıtları korur. [QRZ Logbook API](https://www.qrz.com/docs/logbook/QRZLogbookAPI.html)
+- **eQSL** için önizlemedeki istasyon çağrı işareti hesap adı olarak kullanılır. Parolayı gönderim sırasında girin. Aynı çağrı işaretine bağlı birden fazla konumunuz varsa eQSL profilinizdeki **QTH Nickname** değerini belirtin. [eQSL yükleme arayüzü](https://www.eqsl.cc/qslcard/ImportADIF.txt)
+- **LoTW** için TrustedQSL (TQSL) kurulu olmalı ve TQSL’de ilgili çağrı işareti sertifikası ile istasyon konumu tanımlanmış olmalı. Konum adını TQSL’deki biçimiyle girin. TQSL imzalama ve gönderimi yapar. Alternatif olarak **LoTW için ADIF indir** ile dosyayı TQSL’de elle imzalayıp yükleyebilirsiniz. OrbitShelter Linux’ta TQSL’yi PATH üzerinde, Windows’ta ayrıca standart TrustedQSL kurulum dizininde arar. [ARRL’nin TQSL kılavuzu](https://lotw.arrl.org/lotw-help/cmdline/?lang=en)
+
+QRZ anahtarı ve eQSL parolası yalnız gönderim sırasında HTTPS istek gövdesinde kullanılır. Kişisel notlar, ad, QTH, grid ve yerel QSL durumları paylaşım dosyasının dışında kalır. Servisin kabul yanıtı yükleme sonucudur. Görüşmenin karşı istasyonla eşleşmesi serviste görüntülenir. Sonuç belirsizse tekrar göndermeden önce servisteki kaydı kontrol edin.
+
+**English.** In the logbook, open **QSL services** for one contact. Choose QRZ Logbook, eQSL or LoTW, enter the callsign you used and preview the ADIF before sending. Enter the QRZ Logbook key or eQSL password for each submission. LoTW uses your installed TQSL certificate and station location. Its ADIF download also works offline for manual signing.
+
 ## Bölümler
 
 | Dosya | İş |

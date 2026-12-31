@@ -12,7 +12,7 @@ from serial.tools import list_ports
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import adif_aktar, adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, sstv, telsiz, tropo, wsjtx, yorunge
+from . import adif_aktar, adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, qsl_servis, sstv, telsiz, tropo, wsjtx, yorunge
 from .ayarlar import KOK, VERI, Ayarlar
 from .baglanti import BASLIK
 from .defter import MODLAR, Defter, adif
@@ -438,6 +438,7 @@ def olustur(klasor=VERI, cevrimici=True):
 
     app.include_router(adif_aktar.yonlendirici(defter))
     app.include_router(wsjtx.yonlendirici(wsjtx_alici))
+    app.include_router(qsl_servis.yonlendirici(defter, ayar, cevrimici))
 
     @app.post("/api/role-csv")
     async def role_csv(istek: Request):
