@@ -5,6 +5,7 @@ import { qslAc } from './qsl.js';
 import { qslDurumAc, qslDurumEtiketi, qslDurumSec } from './qsl_durum.js';
 import { adifAktarAc } from './adif_aktar.js';
 import { QSO_BAGLANTILARI, qsoBaglanti, qsoFrekans, qsoOrtam } from './qso.js';
+import { wsjtxAc } from './wsjtx.js';
 
 function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], satirDugmesi,
   hazirla = d => d, ac = d => d, formAyarla = () => {}, adi, listeYolu = () => 'kayit/' + tablo }) {
@@ -122,6 +123,7 @@ export const defterSayfasi = (kok, modlar, ayarlariAc) => {
     dugmeler: [
       () => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir'),
       yenile => h('button', { class: 'dg adif-ac', onclick: () => adifAktarAc(yenile) }, 'ADIF içe aktar'),
+      yenile => h('button', { class: 'dg wsjtx-ac', onclick: () => wsjtxAc(yenile) }, 'WSJT-X kayıtları'),
       yenile => {
         giden.addEventListener('change', yenile);
         gelen.addEventListener('change', yenile);

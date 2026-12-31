@@ -156,7 +156,15 @@ def _satir(no, alanlar, hata):
     return satir
 
 
-def oku(metin):
+def _utf16_alan_bitisi(metin, bas, uzunluk):
+    """Qt, alan boyunu Unicode kod noktaları yerine UTF-16 birimleriyle yazar."""
+    while uzunluk > 0 and bas < len(metin):
+        uzunluk -= 2 if ord(metin[bas]) > 0xFFFF else 1
+        bas += 1
+    return bas if uzunluk == 0 else None
+
+
+def oku(metin, *, utf16_uzunluk=False):
     """Alan içindeki ayraçları uzunlukla atla, kayıt sınırlarını EOR ile izle."""
     satirlar, alanlar = [], {}
     konum, hata, baslik_bitti = 0, "", False
@@ -168,6 +176,7 @@ def oku(metin):
         alanlar.clear()
 
     metin = metin.removeprefix("\ufeff")
+    utf16_uzunluk = utf16_uzunluk and not metin.isascii()
     if KONTROL.search(metin) or metin.lstrip().upper().startswith(("<?XML", "<ADX>")):
         raise ValueError("Bir ADI (.adi veya .adif) dosyası seçin.")
     while (bas := metin.find("<", konum)) != -1:
@@ -190,10 +199,14 @@ def oku(metin):
                 hata = "ADIF etiketi veya alan uzunluğu geçersiz."
             continue
         basamak = uzunluk.lstrip("0") or "0"
-        if len(basamak) > len(str(DOSYA_BAYT)) or konum + int(basamak) > len(metin):
+        if len(basamak) > len(str(DOSYA_BAYT)):
             hata = "ADIF alan verisi dosya sonunda kesilmiş."
             break
-        bitis = konum + int(basamak)
+        uzunluk = int(basamak)
+        bitis = _utf16_alan_bitisi(metin, konum, uzunluk) if utf16_uzunluk else konum + uzunluk
+        if bitis is None or bitis > len(metin):
+            hata = "ADIF alan verisi dosya sonunda kesilmiş."
+            break
         if ad in alanlar or ad in {"EOH", "EOR"}:
             hata = "ADIF kaydında yinelenen veya geçersiz etiket var."
         else:
@@ -212,27 +225,27 @@ def _anahtar(qso):
     return qso["cagri"].upper(), qso["utc"][:16]
 
 
-def _imza(qso, qsl):
+def kayit_imzasi(qso, qsl):
     return tuple(qso[k] if qso[k] is not None else "" for k in QSO_ANAHTARLARI) + tuple(qsl[k] or "" for k in QSL_ANAHTARLARI)
 
 
-def _siniflandir(db, defter, satirlar):
+def siniflandir(db, defter, satirlar):
     adaylar, mevcut = defaultdict(set), defaultdict(set)
     for s in satirlar:
         if s.qso is not None:
-            adaylar[_anahtar(s.qso)].add(_imza(s.qso, s.qsl))
+            adaylar[_anahtar(s.qso)].add(kayit_imzasi(s.qso, s.qsl))
     if not adaylar:
         return
     for q in defter._qsl_kayitlari(db):
         anahtar = _anahtar(q)
         if anahtar in adaylar:
-            mevcut[anahtar].add(_imza(q, q))
+            mevcut[anahtar].add(kayit_imzasi(q, q))
 
     gorulen = set()
     for s in satirlar:
         if s.qso is None:
             continue
-        anahtar, imza = _anahtar(s.qso), _imza(s.qso, s.qsl)
+        anahtar, imza = _anahtar(s.qso), kayit_imzasi(s.qso, s.qsl)
         if imza in mevcut[anahtar]:
             s.durum, s.neden = "yinelenen", "Aynı kayıt defterde var."
         elif mevcut[anahtar]:
@@ -260,8 +273,19 @@ def _onizle(defter, istek):
     metin, parmak_izi = _dosya_oku(istek)
     satirlar = oku(metin)
     with defter._db() as db:
-        _siniflandir(db, defter, satirlar)
+        siniflandir(db, defter, satirlar)
     return {"parmak_izi": parmak_izi, "sayilar": Counter(s.durum for s in satirlar), "satirlar": [asdict(s) for s in satirlar]}
+
+
+def kaydi_ekle(db, defter, satir):
+    """Doğrulanmış ADIF kaydını ve QSL durumunu aynı işlem içinde ekle."""
+    kimlik = defter._ekle(db, "qso", satir.qso)
+    db.execute("""
+        UPDATE qsl_details SET giden = :qsl_giden, gelen = :qsl_gelen,
+            gonderim_tarihi = :gonderim_tarihi, alim_tarihi = :alim_tarihi
+        WHERE qso_id = :kimlik
+    """, {**satir.qsl, "kimlik": kimlik})
+    return kimlik
 
 
 def _kaydet(defter, istek):
@@ -278,7 +302,7 @@ def _kaydet(defter, istek):
 
     with defter._db() as db:
         db.execute("BEGIN IMMEDIATE")
-        _siniflandir(db, defter, satirlar)
+        siniflandir(db, defter, satirlar)
         if any(s.durum == "cakisma" for s in secilenler):
             raise HTTPException(409, "Seçilen ADIF kayıtları çakışıyor. Önizlemeyi yenileyin.")
         yeniler = [s for s in secilenler if s.durum == "gecerli"]
@@ -290,12 +314,7 @@ def _kaydet(defter, istek):
                 logging.exception("ADIF öncesi defter yedeği alınamadı")
                 raise HTTPException(500, "Defter yedeği alınamadı. ADIF aktarılmadı.") from exc
         for s in yeniler:
-            kimlik = defter._ekle(db, "qso", s.qso)
-            db.execute("""
-                UPDATE qsl_details SET giden = :qsl_giden, gelen = :qsl_gelen,
-                    gonderim_tarihi = :gonderim_tarihi, alim_tarihi = :alim_tarihi
-                WHERE qso_id = :kimlik
-            """, {**s.qsl, "kimlik": kimlik})
+            kaydi_ekle(db, defter, s)
     return {"eklenen": len(yeniler), "yinelenen": len(secilenler) - len(yeniler), "yedek": yedek}
 
 

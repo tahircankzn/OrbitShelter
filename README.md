@@ -130,6 +130,16 @@ resim gelirken satır satır oluşur ve bitince Kayıtlar sayfasına kaydedilir.
 
 **English.** The logbook separates RF and internet contacts and records optional transmit and receive frequencies, the contacted station's grid and the satellite name. FT4 is exported as `MFSK/FT4`.
 
+### WSJT-X kayıtlarını inceleme
+
+1. OrbitShelter'da **Defter → WSJT-X kayıtları** bölümünü açın. **WSJT-X kayıtlarını dinle** seçeneğini işaretleyip bağlantı ayarlarını kaydedin. Varsayılan UDP portu **2237**.
+2. WSJT-X'te **Settings → Reporting → UDP Server** bölümüne **127.0.0.1** ve aynı UDP portunu yazın. **Accept UDP requests** seçeneği kapalı kalabilir. Aynı port başka bir yazılım tarafından kullanılıyorsa iki uygulamada da boş bir port seçin. [WSJT-X kılavuzu](https://wsjt.sourceforge.io/wsjtx-doc/wsjtx-main-2.7.0.html#REPORTING)
+3. Bir görüşmeyi WSJT-X defterine kaydedin. OrbitShelter'da ayrıntılarını inceleyip **Deftere ekle** veya **Atla** seçeneğini kullanın. Aynı çağrı ve UTC dakikasında farklı bir kayıt varsa OrbitShelter çakışmayı gösterir.
+
+Dinleyici varsayılan olarak kapalıdır ve yalnızca `127.0.0.1` üzerinde çalışır. WSJT-X'in **Logged ADIF** olayı inceleme kuyruğuna alınır. Decode, heartbeat ve diğer mesajlar yok sayılır. OrbitShelter UDP yanıtı veya telsiz komutu göndermez. En fazla 100 bekleyen kayıt bu oturumda bellekte tutulur. Kapanıştan sonra önceki görüşmelere WSJT-X'in ADIF dosyasından erişilebilir. [WSJT-X UDP protokolü](https://github.com/WSJTX/wsjtx/blob/master/Network/NetworkMessage.hpp)
+
+**English.** Under **Logbook → WSJT-X review**, enable listening and set WSJT-X to the same port on **127.0.0.1**. OrbitShelter queues **Logged ADIF** events for review. Use **Add to logbook** to save a contact or **Skip** to dismiss it. Pending contacts last for the current session.
+
 ## Bölümler
 
 | Dosya | İş |

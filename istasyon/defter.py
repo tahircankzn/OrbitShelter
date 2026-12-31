@@ -11,8 +11,8 @@ from tempfile import NamedTemporaryFile
 
 from .ayarlar import CAGRI_RE
 
-MODLAR = ["FM", "SSB", "CW", "FT8", "FT4", "SSTV", "PKT", "DMR"]
-ADIF_ALTMODLAR = {"DMR": ("DIGITALVOICE", "DMR"), "FT4": ("MFSK", "FT4")}
+MODLAR = ["FM", "SSB", "CW", "FT8", "FT4", "SSTV", "PKT", "DMR", "JT4", "JT9", "JT65", "MSK144", "Q65", "FST4"]
+ADIF_ALTMODLAR = {"DMR": ("DIGITALVOICE", "DMR"), "FT4": ("MFSK", "FT4"), "Q65": ("MFSK", "Q65"), "FST4": ("MFSK", "FST4")}
 INTERNET_YAYILIMLARI = {"INTERNET", "ECH", "IRL"}
 QSO_EK_ALANLARI = ("ortam", "yayilim", "grid", "uydu_adi", "alis_mhz")
 QSO_ESKI_ALANLARI = "id,cagri,utc,mhz,mod,rst_g,rst_a,ad,yer,notlar"
