@@ -206,8 +206,32 @@ dialog .kotu { background: #8c2626; border-color: #b33; }
 .qsl-yuzler figcaption { color: var(--yazi2); font-size: 13px; }
 .qsl-yuzler img { display: block; width: 100%; height: auto; max-height: 55vh; object-fit: contain;
   border: 1px solid var(--cizgi2); border-radius: 5px; margin: 6px 0 8px; }
+.qsl-gorsel-sec { display: grid; gap: 4px; justify-items: start; }
+.qsl-gorsel-sec label { width: 100%; }
+.qsl-editor { margin-top: 14px; }
+.qsl-editor-bas { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.qsl-editor-bas h3 { margin: 0; }
+.qsl-editor-bas .parcali button { flex: none; min-width: 86px; }
+.qsl-editor-govde { display: grid; grid-template-columns: minmax(0, 1fr) minmax(210px, 250px); align-items: start; gap: 14px; }
+.qsl-sahne { --qsl-oran: 1.5625; position: relative; width: min(100%, calc(57vh * var(--qsl-oran))); aspect-ratio: var(--qsl-oran);
+  overflow: hidden; margin-inline: auto; outline: 1px solid var(--cizgi2); border-radius: 5px; background: var(--z1); }
+.qsl-sahne img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.qsl-sahne img:not([src]) { visibility: hidden; }
+#qsl-studio .qsl-alan { position: absolute; border: 1px dashed rgba(255, 255, 255, .6); border-radius: 2px; background: transparent;
+  padding: 0; text-align: left; cursor: grab; touch-action: none; user-select: none; }
+#qsl-studio .qsl-alan.secili { border: 2px solid #ffcf72; box-shadow: 0 0 0 1px #13242e; z-index: 1; }
+.qsl-alan:active { cursor: grabbing; }
+.qsl-alan span { position: absolute; bottom: 0; left: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; padding: 0 3px; font-size: 10px; color: #fff; background: #13242e; visibility: hidden; }
+.qsl-alan.secili span, .qsl-alan:hover span { visibility: visible; }
+#qsl-studio .qsl-alan-gizli { opacity: .45; }
+.qsl-editor-ayar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; min-width: 0;
+  margin: 0; padding: 8px 12px 12px; border: 1px solid var(--cizgi2); border-radius: 8px; background: var(--z1); }
+.qsl-editor-ayar legend { padding: 0 5px; }
+.qsl-editor-ayar input[type=color] { height: 34px; padding: 3px 5px; }
+.qsl-editor-durum { min-height: 1.5em; margin: 8px 0; }
 @media (max-width: 700px) {
-  .qsl-kontrol, .qsl-yuzler { grid-template-columns: minmax(0, 1fr); }
+  .qsl-kontrol, .qsl-yuzler, .qsl-editor-govde { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 1020px) {

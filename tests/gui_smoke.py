@@ -3,6 +3,7 @@ import os
 import runpy
 import tempfile
 import time
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -57,17 +58,40 @@ def main():
                     assert window.events.loaded.wait(25), "WebKit page did not load"
                     bekle(lambda: js("document.title === 'OrbitShelter' && document.getElementById('h-sunucu').classList.contains('iyi') && !!document.querySelector('[data-p=defter] form')"),
                           "OrbitShelter frontend did not initialize")
-                    js("document.querySelector('[data-s=defter]').click()")
+                    js("document.querySelector('#ray [data-s=telsiz]').click(); document.querySelector('.sekmeler [data-s=defter]').click()")
                     bekle(lambda: js("!!document.querySelector('[data-p=defter] .bos') && !document.querySelector('.qsl-ac')"),
                           "Empty logbook should not offer QSL creation")
                     defter.ekle("qso", {"cagri": "TA1ABC", "utc": "2026-04-12T14:12:45Z", "mhz": 145.5125,
                                        "mod": "FM", "ad": "Çağrı Şen", "yer": "Iğdır"})
-                    js("document.querySelector('[data-s=defter]').click()")
+                    js("document.querySelector('.sekmeler [data-s=defter]').click()")
                     bekle(lambda: js("document.querySelector('.qsl-ac')?.textContent === 'Create QSL'"),
                           "English QSL action did not appear in the logbook")
                     js("document.querySelector('.qsl-ac').click()")
                     bekle(lambda: js("!!document.querySelector('#qsl-onay')"), "QSL Studio did not load the contact")
                     assert js("document.querySelector('#qsl-onay').click(); document.querySelector('#qsl-onay').checked"), "Callsign confirmation was not selected"
+                    js("document.querySelector('.qsl-duzenle').click()")
+                    sayilar = ".qsl-editor-ayar input[type=number]"
+                    kaydet = ".qsl-editor button.ana"
+                    sahne = ".qsl-sahne img"
+                    bekle(lambda: js(f"document.querySelector('{sahne}')?.naturalWidth === 1500"),
+                          lambda: "Template editor did not render: " + str(js("document.querySelector('.qsl-editor-durum')?.textContent")))
+                    js(f"const a = document.querySelector('{sayilar}'); a.value = '12'; a.dispatchEvent(new Event('change'));")
+                    bekle(lambda: js(f"document.querySelector('{kaydet}')?.disabled === false"), "Edited template is invalid")
+                    js(f"fetch(document.querySelector('{sahne}').src).then(r => r.arrayBuffer()).then(b => crypto.subtle.digest('SHA-256', b)).then(h => window.qslHash = [...new Uint8Array(h)].map(n => n.toString(16).padStart(2, '0')).join('')); void 0;")
+                    bekle(lambda: js("!!window.qslHash"), "Could not read QSL preview bytes")
+                    onizleme_hash = js("window.qslHash")
+                    js(f"document.querySelector('{kaydet}').click()")
+                    bekle(lambda: js("document.querySelector('#qsl-studio > [role=status]').textContent === 'QSL template saved'"),
+                          "Template save failed")
+                    js("document.querySelector('#qsl-studio header button').click()")
+                    bekle(lambda: js("!document.querySelector('#qsl-studio')"), "QSL Studio did not close")
+                    js("document.querySelector('.qsl-ac').click()")
+                    bekle(lambda: js("!!document.querySelector('#qsl-onay')"), "QSL Studio did not reopen")
+                    js("document.querySelector('#qsl-onay').click(); document.querySelector('.qsl-duzenle').click()")
+                    bekle(lambda: js(f"document.querySelector('{sayilar}')?.value === '12'"), "Saved template position was not restored")
+                    js("document.querySelector('.qsl-editor footer button:last-child').click()")
+                    assert js(f"document.querySelector('{sayilar}').value === '8'"), "Default position was not restored in the draft"
+                    js("document.querySelector('.qsl-editor footer button:nth-child(2)').click()")
                     js("document.querySelector('#qsl-studio form').requestSubmit()")
                     bekle(lambda: js("[...document.querySelectorAll('.qsl-cikti img')].filter(img => img.naturalWidth === 1500).length === 2"),
                           lambda: "QSL previews did not render: " + str(js("document.querySelector('#qsl-studio [role=status]').textContent")))
@@ -76,7 +100,9 @@ def main():
                         js(f"document.querySelector('.qsl-cikti a[download$=\"{uzanti}\"]').click()")
                         bekle(lambda: indirilen.exists() and indirilen.read_bytes().startswith(baslik),
                               f"GTK/WebKit did not download {uzanti}")
-                    sonuc.append("PASS GTK/WebKit window, logbook, QSL previews, PNG/PDF downloads, and server shutdown")
+                        if uzanti == "-front.png":
+                            assert sha256(indirilen.read_bytes()).hexdigest() == onizleme_hash, "Download differs from the template preview"
+                    sonuc.append("PASS GTK/WebKit QSL editor, save/reopen/reset/cancel, previews, PNG/PDF downloads, and server shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

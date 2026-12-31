@@ -10,10 +10,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ayarlar import qsl_profil_dogrula
-from .qsl_sablon import GORSEL_BAYT, gorsel_ac, kartlar, pdf, png
+from .qsl_sablon import gorsel_ac, kartlar, pdf, png
+from .qsl_sakla import ISTEK_BAYT, Gorsel, Sablon, SablonDegisti, SablonDeposu, Surum
+from .qsl_yerlesim import Yerlesim, varsayilanlar
 
-GORSEL_BASE64 = 4 * ((GORSEL_BAYT + 2) // 3)
-ISTEK_BAYT = 2 * GORSEL_BASE64 + 4096
 ONBELLEK_YOK = {"Cache-Control": "no-store"}
 
 
@@ -24,8 +24,15 @@ class KartIstegi(BaseModel):
     onayli_cagri: str = Field(min_length=1, max_length=20)
     dil: Literal["tr", "en"]
     profil: dict[str, str] | None = None
-    on: str = Field(default="", max_length=GORSEL_BASE64)
-    arka: str = Field(default="", max_length=GORSEL_BASE64)
+    on: Gorsel = ""
+    arka: Gorsel = ""
+    yerlesim: Yerlesim | None = None
+    onizleme_yuzu: Literal["on", "arka"] | None = None
+
+
+class SablonIstegi(KartIstegi):
+    yerlesim: Yerlesim
+    sablon_surum: Surum | None
 
 
 def _parmak_izi(qso):
@@ -42,16 +49,9 @@ def _gorsel(kodlu):
     return gorsel_ac(ham)
 
 
-def _dosyalar(qso, cagri, profil, d):
-    on, arka = kartlar(qso, cagri, profil, d.dil, _gorsel(d.on), _gorsel(d.arka))
-    # Çıktıları tek seferde ver: önizleme ile indirilen PNG birebir aynı baytlardır.
-    return JSONResponse({"on": b64encode(png(on)).decode("ascii"),
-                         "arka": b64encode(png(arka)).decode("ascii"),
-                         "pdf": b64encode(pdf((on, arka))).decode("ascii")}, headers=ONBELLEK_YOK)
-
-
-def yonlendirici(ayar, defter):
+def yonlendirici(ayar, defter, klasor):
     r = APIRouter(prefix="/api/qsl")
+    depo = SablonDeposu(klasor)
 
     def kaynak(kimlik):
         qso = defter.qso_al(kimlik)
@@ -62,6 +62,13 @@ def yonlendirici(ayar, defter):
         profil = a["qsl_profil"]
         return qso, cagri, profil if profil.get("cagri") == cagri else {}
 
+    @r.get("/sablon")
+    def sablon_al():
+        kayit = depo.al()
+        return JSONResponse({"surum": kayit.surum if kayit else None,
+                             "sablon": kayit.sablon.model_dump() if kayit else None,
+                             "varsayilan": varsayilanlar()}, headers=ONBELLEK_YOK)
+
     @r.get("/{kimlik}")
     def hazirla(kimlik: int = Path(ge=1, le=2**63 - 1)):
         qso, cagri, profil = kaynak(kimlik)
@@ -70,11 +77,16 @@ def yonlendirici(ayar, defter):
         return JSONResponse({"qso": bilgi, "kayit": _parmak_izi(qso), "cagri": cagri, "profil": profil},
                             headers=ONBELLEK_YOK)
 
-    def uret(kimlik, ham):
+    def dogrula_ve_uret(kimlik, ham, model):
         try:
-            d = KartIstegi.model_validate_json(ham)
-        except ValidationError:
-            raise HTTPException(400, "QSL kart isteği geçersiz") from None
+            d = model.model_validate_json(ham)
+        except ValidationError as exc:
+            detay = "QSL kart isteği geçersiz"
+            for hata in exc.errors(include_input=False, include_context=False):
+                if hata["loc"][:1] == ("yerlesim",):
+                    detay = "QSL şablon alanları geçersiz veya kart sınırlarının dışında"
+                    break
+            raise HTTPException(400, detay) from None
         qso, cagri, profil = kaynak(kimlik)
         if d.kayit != _parmak_izi(qso):
             raise HTTPException(409, "Görüşme kaydı değişti. QSL Studio’yu yeniden açın.")
@@ -82,10 +94,10 @@ def yonlendirici(ayar, defter):
             raise HTTPException(409, "Operatör çağrısı değişti. QSL Studio’yu yeniden açın.")
         if d.profil is not None:
             profil = qsl_profil_dogrula({**d.profil, "cagri": cagri})
-        return _dosyalar(qso, cagri, profil, d)
+        resimler = kartlar(qso, cagri, profil, d.dil, _gorsel(d.on), _gorsel(d.arka), d.yerlesim)
+        return d, resimler
 
-    @r.post("/{kimlik}")
-    async def olustur(istek: Request, kimlik: int = Path(ge=1, le=2**63 - 1)):
+    async def govde(istek):
         if istek.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
             raise HTTPException(415, "QSL kart isteği JSON olmalı")
         ham = bytearray()
@@ -93,6 +105,32 @@ def yonlendirici(ayar, defter):
             if len(ham) + len(parca) > ISTEK_BAYT:
                 raise HTTPException(413, "QSL kart isteği çok büyük")
             ham.extend(parca)
-        return await run_in_threadpool(uret, kimlik, ham)
+        return ham
+
+    def cikti(kimlik, ham):
+        d, (on, arka) = dogrula_ve_uret(kimlik, ham, KartIstegi)
+        yuzler = {"on": on, "arka": arka}
+        if d.onizleme_yuzu:
+            yuz = d.onizleme_yuzu
+            return JSONResponse({yuz: b64encode(png(yuzler[yuz])).decode("ascii")}, headers=ONBELLEK_YOK)
+        dosyalar = {k: b64encode(png(resim)).decode("ascii") for k, resim in yuzler.items()}
+        dosyalar["pdf"] = b64encode(pdf((on, arka))).decode("ascii")
+        return JSONResponse(dosyalar, headers=ONBELLEK_YOK)
+
+    def sablon_yaz(kimlik, ham):
+        d, _ = dogrula_ve_uret(kimlik, ham, SablonIstegi)
+        try:
+            surum = depo.kaydet(d.sablon_surum, Sablon(yerlesim=d.yerlesim, on=d.on, arka=d.arka))
+        except SablonDegisti as exc:
+            raise HTTPException(409, str(exc)) from None
+        return JSONResponse({"surum": surum}, headers=ONBELLEK_YOK)
+
+    @r.post("/{kimlik}")
+    async def olustur(istek: Request, kimlik: int = Path(ge=1, le=2**63 - 1)):
+        return await run_in_threadpool(cikti, kimlik, await govde(istek))
+
+    @r.put("/{kimlik}/sablon")
+    async def sablon_kaydet(istek: Request, kimlik: int = Path(ge=1, le=2**63 - 1)):
+        return await run_in_threadpool(sablon_yaz, kimlik, await govde(istek))
 
     return r

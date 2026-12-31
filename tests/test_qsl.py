@@ -1,6 +1,8 @@
 import json
+import os
 import sqlite3
 from base64 import b64decode, b64encode
+from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 
 import pytest
@@ -9,7 +11,7 @@ from PIL import Image, PngImagePlugin
 from pypdf import PdfReader
 from qrcode import QRCode
 
-from istasyon import qsl, qsl_sablon
+from istasyon import qsl, qsl_sablon, qsl_sakla
 from istasyon.defter import Defter
 from istasyon.sunucu import olustur
 
@@ -216,3 +218,148 @@ def test_uzun_metin_sigdirilir_veya_dogrulama_hatasi(istemci, kart):
     kucuk = _base64(_gorsel((480, 300)))
     r = istemci.post(yol, json={**istek, "profil": profil, "on": kucuk})
     assert r.status_code == 400 and "sığmıyor" in r.json()["detail"]
+
+
+def test_sablon_yeniden_acilir_ve_onizleme_png_pdf_eslesir(istemci, kart, tmp_path):
+    yol, istek = kart
+    bilgi = istemci.get("/api/qsl/sablon").json()
+    assert bilgi["sablon"] is None and bilgi["surum"] is None
+    v = bilgi["varsayilan"]
+    on = {**v["alanlar"]["on_cagri"], "x": .25, "y": .29, "genislik": .63,
+          "punto": .12, "renk": "#ff00ff", "hiza": "sag"}
+    qr = {**v["qr"], "x": .66, "y": .55, "genislik": .25, "yukseklik": .30}
+    yerlesim = {"alanlar": {"on_cagri": on}, "qr": qr}
+    yer = tmp_path / "orijinal.png"
+    kaynak = _gorsel((1000, 640), "#30373d")
+    yer.write_bytes(kaynak)
+    url = "https://orbit.example"
+    istek |= {"yerlesim": yerlesim, "on": _base64(kaynak), "profil": {"qr_url": url}}
+    onizleme = {yuz: istemci.post(yol, json={**istek, "onizleme_yuzu": yuz}).json() for yuz in ("on", "arka")}
+    assert not (tmp_path / "qsl-sablon.json").exists()
+    cevap = istemci.put(f"{yol}/sablon", json={**istek, "sablon_surum": None})
+    assert cevap.status_code == 200, cevap.text
+    assert yer.read_bytes() == kaynak
+
+    with TestClient(olustur(tmp_path, cevrimici=False)) as yeniden:
+        sablon = yeniden.get("/api/qsl/sablon").json()
+        assert sablon["surum"] == cevap.json()["surum"]
+        assert sablon["sablon"] == {"yerlesim": yerlesim, "on": _base64(kaynak), "arka": ""}
+        dosyalar = yeniden.post(yol, json={**istek, **sablon["sablon"]})
+    a, b = _ciktilar(dosyalar, (1000, 640))
+    for yuz, veri in onizleme.items():
+        assert veri == {yuz: dosyalar.json()[yuz]}
+    # Sağ hizalanan metin seçtiğimiz renk ve kutudadır. Kutu dışındaki artwork olduğu gibi kalır.
+    mor = [(x, y) for y in range(640) for x in range(1000) if a.getpixel((x, y)) == (255, 0, 255)]
+    assert mor and 250 <= min(x for x, _ in mor) < 870 < max(x for x, _ in mor) <= 880
+    assert all(round(.29 * 640) <= y <= round(.49 * 640) for _, y in mor)
+    assert a.getpixel((0, 0)) == (48, 55, 61)
+
+    # Taşınan QR'ın kare modüllerini ve dört modüllük beyaz çerçeveyi denetle.
+    kod = QRCode(border=4, box_size=1)
+    kod.add_data(url)
+    matris = kod.get_matrix()
+    x1, y1, x2, y2 = (660, 352, 910, 544)
+    hucre = min(x2 - x1, y2 - y1) // len(matris)
+    x1, y1 = x2 - hucre * len(matris), y2 - hucre * len(matris)
+    for y, satir in enumerate(matris):
+        for x, dolu in enumerate(satir):
+            assert b.getpixel((x1 + x * hucre, y1 + y * hucre)) == ((0,) * 3 if dolu else (255,) * 3)
+
+
+def test_sablon_gorunurluk(istemci, kart):
+    yol, istek = kart
+    v = istemci.get("/api/qsl/sablon").json()["varsayilan"]
+    istek |= {"profil": {"qr_url": "https://orbit.example"}, "yerlesim": {
+        "alanlar": {"on_cagri": {**v["alanlar"]["on_cagri"], "gorunur": False}}, "qr": {**v["qr"], "gorunur": False},
+    }}
+    a, b = _ciktilar(istemci.post(yol, json=istek), qsl_sablon.BOYUT)
+    assert a.crop((120, 510, 1380, 700)).getcolors() == [(1260 * 190, (19, 36, 46))]
+    assert b.crop((915, 430, 1380, 850)).getcolors() == [(465 * 420, (19, 36, 46))]
+
+
+def test_gecersiz_duzen_ve_gorsel_kaydi_bozmaz(istemci, kart, tmp_path):
+    yol, istek = kart
+    v = istemci.get("/api/qsl/sablon").json()["varsayilan"]
+    kaydet = f"{yol}/sablon"
+    istek |= {"yerlesim": {}, "sablon_surum": None}
+    r = istemci.put(kaydet, json=istek)
+    assert r.status_code == 200, r.text
+    yol = tmp_path / "qsl-sablon.json"
+    once = yol.read_bytes()
+    istek["sablon_surum"] = r.json()["surum"]
+    on = v["alanlar"]["on_cagri"]
+    for deger in ({"x": -.01}, {"x": .5}, {"yukseklik": .01}, {"punto": .99},
+                  {"x": float("nan")}, {"genislik": float("inf")}, {"x": True}, {"renk": "red"}, {"hiza": "justify"}):
+        r = istemci.put(kaydet, content=json.dumps({**istek, "yerlesim": {"alanlar": {"on_cagri": {**on, **deger}}}}),
+                        headers={"Content-Type": "application/json"})
+        assert r.status_code == 400 and "QSL şablon alanları" in r.json()["detail"]
+    cakisan = {"qr": {**v["qr"], "x": .08, "y": .31}}
+    r = istemci.put(kaydet, json={**istek, "yerlesim": cakisan})
+    assert r.status_code == 400 and "çakışıyor" in r.json()["detail"]
+    kucuk_qr = {**v["qr"], "genislik": .02, "yukseklik": .02}
+    r = istemci.put(kaydet, json={**istek, "yerlesim": {"qr": kucuk_qr}, "profil": {"qr_url": "https://orbit.example"}})
+    assert r.status_code == 400 and "QR adresi karta sığmıyor" in r.json()["detail"]
+    for ek in ({"on": "../../ayarlar.json"}, {"on_yol": str(yol)}, {"on": _base64(_gorsel((1700, 1500)))},
+               {"on": _base64(_gorsel()), "arka": _base64(_gorsel((641, 400)))},
+               {"yerlesim": {"alanlar": {"elle_yazilan": on}}}, {"on": _base64(b"bozuk PNG")}):
+        assert istemci.put(kaydet, json={**istek, **ek}).status_code == 400
+    assert yol.read_bytes() == once
+
+
+@pytest.mark.parametrize("dosya", ["qsl-sablon.json", "qsl-sablon.lock"])
+def test_sablon_sembolik_baglantiyi_izlemez(istemci, kart, tmp_path, dosya):
+    hedef = tmp_path / "baska-dosya.txt"
+    hedef.write_bytes(b"koru")
+    bag = tmp_path / dosya
+    try:
+        bag.symlink_to(hedef)
+    except OSError:
+        pytest.skip("sembolik bağlantı oluşturma izni yok")
+    yol, istek = kart
+    assert istemci.put(f"{yol}/sablon", json={**istek, "yerlesim": {}, "sablon_surum": None}).status_code == 400
+    assert bag.is_symlink() and hedef.read_bytes() == b"koru"
+
+
+def test_sablon_yabanci_dosya_ve_sabit_baglantiyi_korur(istemci, kart, tmp_path):
+    yol, istek = kart
+    hedef = tmp_path / "yabanci.json"
+    hedef.write_bytes(b'{"other": 123}')
+    sablon = tmp_path / "qsl-sablon.json"
+    sablon.write_bytes(hedef.read_bytes())
+    d = {**istek, "yerlesim": {}, "sablon_surum": None}
+    assert istemci.get("/api/qsl/sablon").status_code == 400
+    assert istemci.put(f"{yol}/sablon", json=d).status_code == 400
+    assert sablon.read_bytes() == hedef.read_bytes() == b'{"other": 123}'
+    sablon.unlink()
+    os.link(hedef, sablon)
+    assert istemci.put(f"{yol}/sablon", json=d).status_code == 400
+    assert os.path.samefile(sablon, hedef) and hedef.read_bytes() == b'{"other": 123}'
+
+
+def test_eszamanli_sablon_kaydi_bir_taslagi_kabul_eder(istemci, kart, tmp_path):
+    yol, istek = kart
+    istek |= {"yerlesim": {}, "sablon_surum": None}
+    with TestClient(olustur(tmp_path, cevrimici=False)) as diger, ThreadPoolExecutor(max_workers=2) as isler:
+        a = isler.submit(istemci.put, f"{yol}/sablon", json=istek)
+        b = isler.submit(diger.put, f"{yol}/sablon", json={**istek, "on": _base64(_gorsel())})
+        cevaplar = [a.result(), b.result()]
+    assert sorted(r.status_code for r in cevaplar) == [200, 409]
+    kazanilan = next(r.json()["surum"] for r in cevaplar if r.is_success)
+    assert istemci.get("/api/qsl/sablon").json()["surum"] == kazanilan
+
+
+def test_yarida_kalan_sablon_yazimi_eski_dosyayi_korur(istemci, kart, tmp_path, monkeypatch):
+    yol, istek = kart
+    hedef = f"{yol}/sablon"
+    yanit = istemci.put(hedef, json={**istek, "yerlesim": {}, "sablon_surum": None})
+    assert yanit.is_success
+    surum = yanit.json()["surum"]
+    dosya = tmp_path / "qsl-sablon.json"
+    once = dosya.read_bytes()
+
+    def yazma_hatasi(gecici, asil):
+        raise OSError("sentetik yazma hatası")
+
+    monkeypatch.setattr(qsl_sakla.os, "replace", yazma_hatasi)
+    assert istemci.put(hedef, json={**istek, "yerlesim": {}, "sablon_surum": surum}).status_code == 400
+    assert dosya.read_bytes() == once and not list(tmp_path.glob(".qsl-*"))

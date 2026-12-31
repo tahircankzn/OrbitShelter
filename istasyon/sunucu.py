@@ -467,6 +467,6 @@ def olustur(klasor=VERI, cevrimici=True):
             raise HTTPException(404, "Kayıt yok")
         return {"tamam": True}
 
-    app.include_router(qsl.yonlendirici(ayar, defter))
+    app.include_router(qsl.yonlendirici(ayar, defter, klasor))
     app.mount("/", StaticFiles(directory=os.path.join(KOK, "arayuz"), html=True))
     return app
