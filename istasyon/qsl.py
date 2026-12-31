@@ -1,5 +1,6 @@
 """Görüşme defterinden yerel, geçici QSL kartı üretimi için API."""
 from base64 import b64decode, b64encode
+from datetime import date
 from hashlib import sha256
 from json import dumps
 from typing import Literal
@@ -10,11 +11,14 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ayarlar import qsl_profil_dogrula
+from .defter import QslDurumDegisti
 from .qsl_sablon import gorsel_ac, kartlar, pdf, png
 from .qsl_sakla import ISTEK_BAYT, Gorsel, Sablon, SablonDegisti, SablonDeposu, Surum
 from .qsl_yerlesim import Yerlesim, varsayilanlar
 
 ONBELLEK_YOK = {"Cache-Control": "no-store"}
+Giden = Literal["bekliyor", "gonderildi", "istenmedi"]
+Gelen = Literal["bekliyor", "alindi", "istenmedi"]
 
 
 class KartIstegi(BaseModel):
@@ -33,6 +37,32 @@ class KartIstegi(BaseModel):
 class SablonIstegi(KartIstegi):
     yerlesim: Yerlesim
     sablon_surum: Surum | None
+
+
+class DurumIstegi(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    surum: Surum
+    giden: Giden
+    gelen: Gelen
+    gonderim_tarihi: str = Field(default="", max_length=10)
+    alim_tarihi: str = Field(default="", max_length=10)
+    notlar: str = Field(default="", max_length=500)
+
+    def dogrula(self):
+        for tarih, tamamlandi in ((self.gonderim_tarihi, self.giden == "gonderildi"),
+                                   (self.alim_tarihi, self.gelen == "alindi")):
+            if not tarih:
+                continue
+            if not tamamlandi:
+                raise ValueError("QSL tarihi yalnız gönderilen veya alınan karta eklenebilir")
+            try:
+                gun = date.fromisoformat(tarih)
+            except ValueError:
+                raise ValueError("QSL tarihi geçersiz") from None
+            if gun.isoformat() != tarih or gun.year < 1930:
+                raise ValueError("QSL tarihi geçersiz")
+        return {**self.model_dump(), "notlar": self.notlar.strip()}
 
 
 def _parmak_izi(qso):
@@ -61,6 +91,27 @@ def yonlendirici(ayar, defter, klasor):
         cagri = a["cagri"]
         profil = a["qsl_profil"]
         return qso, cagri, profil if profil.get("cagri") == cagri else {}
+
+    @r.get("/durumlar")
+    def durum_listesi(giden: Giden | None = None, gelen: Gelen | None = None):
+        return JSONResponse(defter.qsl_listesi(giden, gelen), headers=ONBELLEK_YOK)
+
+    @r.get("/{kimlik}/durum")
+    def durum_al(kimlik: int = Path(ge=1, le=2**63 - 1)):
+        durum = defter.qsl_durumu_al(kimlik)
+        if durum is None:
+            raise HTTPException(404, "Kayıt yok")
+        return JSONResponse(durum, headers=ONBELLEK_YOK)
+
+    @r.put("/{kimlik}/durum")
+    def durum_yaz(d: DurumIstegi, kimlik: int = Path(ge=1, le=2**63 - 1)):
+        try:
+            surum = defter.qsl_durumu_yaz(kimlik, d.dogrula())
+        except QslDurumDegisti as exc:
+            raise HTTPException(409, str(exc)) from None
+        if surum is None:
+            raise HTTPException(404, "Kayıt yok")
+        return JSONResponse({"surum": surum}, headers=ONBELLEK_YOK)
 
     @r.get("/sablon")
     def sablon_al():

@@ -2,10 +2,11 @@
 import { t } from './dil.js';
 import { h, api, bildir, dene, onayla } from './ortak.js';
 import { qslAc } from './qsl.js';
+import { qslDurumAc, qslDurumEtiketi, qslDurumSec } from './qsl_durum.js';
 
 function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], satirDugmesi,
-  hazirla = d => d, ac = d => d, adi }) {
-  let duzenlenen = null;
+  hazirla = d => d, ac = d => d, adi, listeYolu = () => 'kayit/' + tablo }) {
+  let duzenlenen = null, listeSurumu = 0;
   const form = h('form', { class: 'form' });
   for (const a of alanlar) {
     const g = a.secenek ? h('select', { name: a.ad }, a.secenek.map(s => h('option', {}, s)))
@@ -24,11 +25,14 @@ function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMeti
     alanlar.forEach(a => { if (a.varsayilan) form.elements[a.ad].value = a.varsayilan; });
   }
   const yenile = dene(async () => {
-    const l = await api('kayit/' + tablo);
+    const surum = ++listeSurumu;
+    const l = await api(listeYolu());
+    if (surum !== listeSurumu) return;
     sayac.textContent = l.length ? t('{0} kayıt', l.length) : '';
-    if (!l.length) return govde.replaceChildren(h('p', { class: 'bos' }, bosMetin));
+    if (!l.length) return govde.replaceChildren(h('p', { class: 'bos' }, typeof bosMetin === 'function' ? bosMetin() : bosMetin));
     govde.replaceChildren(h('table', {}, h('thead', {}, h('tr', {}, sutunlar.map(s => h('th', {}, s.baslik)), h('th'))),
-      h('tbody', {}, l.map(k => h('tr', {}, sutunlar.map(s => h('td', { class: s.sinif || '', textContent: String(s.deger(k) ?? '') })),
+      h('tbody', {}, l.map(k => h('tr', {}, sutunlar.map(s => s.ciz ? h('td', {}, s.ciz(k, yenile))
+        : h('td', { class: s.sinif || '', textContent: String(s.deger(k) ?? '') })),
         h('td', {}, satirDugmesi?.(k), h('button', { class: 'dg kucuk', onclick: () => duzenle(k) }, 'Düzenle'),
           h('button', { class: 'dg kucuk', onclick: () => sil(k) }, 'Sil')))))));
   });
@@ -57,25 +61,47 @@ function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMeti
   return yenile;
 }
 
-export const defterSayfasi = (kok, modlar, ayarlariAc) => kayitSayfasi({
-  kok, tablo: 'qso', baslik: 'Görüşme defteri',
-  aciklama: 'Kayıtlar yalnız bu bilgisayarda durur. ADIF dosyası diğer defter programlarında açılır.',
-  bosMetin: 'Henüz görüşme yok. İlk görüşmeni forma yaz.', adi: k => k.cagri.toUpperCase(),
-  alanlar: [
-    { ad: 'cagri', etiket: 'Çağrı işareti', zorunlu: true, buyuk: true, ornek: 'TA1ABC', tam: true },
-    { ad: 'mhz', etiket: 'Frekans (MHz)', zorunlu: true, varsayilan: '145.500' }, { ad: 'mod', etiket: 'Mod', secenek: modlar },
-    { ad: 'rst_g', etiket: 'Verdiğin rapor', varsayilan: '59' }, { ad: 'rst_a', etiket: 'Aldığın rapor', varsayilan: '59' },
-    { ad: 'ad', etiket: 'Adı' }, { ad: 'yer', etiket: 'Yeri (QTH)' },
-    { ad: 'utc', etiket: 'Yerel saat (boşsa şimdi)', tur: 'datetime-local', tam: true }, { ad: 'notlar', etiket: 'Not', tam: true }],
-  hazirla: d => ({ ...d, utc: d.utc ? new Date(d.utc).toISOString() : '' }),
-  ac: k => { const t = new Date(k.utc); return { ...k, utc: new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 19) }; },
-  sutunlar: [
-    { baslik: 'UTC', sinif: 'm', deger: k => k.utc.slice(0, 16).replace('T', ' ') }, { baslik: 'Çağrı', sinif: 'm', deger: k => k.cagri },
-    { baslik: 'MHz', sinif: 'm', deger: k => k.mhz.toFixed(3) }, { baslik: 'Mod', deger: k => k.mod }, { baslik: 'Rapor', sinif: 'm', deger: k => `${k.rst_g || '-'} / ${k.rst_a || '-'}` },
-    { baslik: 'Adı', deger: k => k.ad }, { baslik: 'Yeri', deger: k => k.yer }, { baslik: 'Not', sinif: 'n', deger: k => k.notlar }],
-  dugmeler: [() => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir')],
-  satirDugmesi: k => h('button', { class: 'dg kucuk qsl-ac', onclick: () => qslAc(k.id, ayarlariAc) }, 'QSL oluştur'),
-});
+function qslDurumDugmesi(k, yenile) {
+  const giden = t('Giden: {0}', qslDurumEtiketi(k.qsl_giden));
+  const gelen = t('Gelen: {0}', qslDurumEtiketi(k.qsl_gelen));
+  return h('button', { class: 'dg kucuk qsl-durum-ac', title: 'QSL durumu',
+    'aria-label': `${t('QSL durumu')} ${k.cagri}. ${giden}. ${gelen}.`, onclick: () => qslDurumAc(k.id, yenile) },
+    h('span', { textContent: giden }), h('span', { textContent: gelen }));
+}
+
+export const defterSayfasi = (kok, modlar, ayarlariAc) => {
+  const giden = qslDurumSec('giden', true), gelen = qslDurumSec('gelen', true);
+  function listeYolu() {
+    const sorgu = new URLSearchParams();
+    for (const secici of [giden, gelen]) if (secici.value) sorgu.set(secici.name, secici.value);
+    return sorgu.size ? `qsl/durumlar?${sorgu}` : 'qsl/durumlar';
+  }
+  return kayitSayfasi({
+    kok, tablo: 'qso', baslik: 'Görüşme defteri',
+    aciklama: 'Kayıtlar yalnız bu bilgisayarda durur. ADIF dosyası diğer defter programlarında açılır.',
+    bosMetin: () => giden.value || gelen.value ? 'Seçilen QSL durumlarına uyan görüşme yok.' : 'Henüz görüşme yok. İlk görüşmeni forma yaz.',
+    listeYolu, adi: k => k.cagri.toUpperCase(),
+    alanlar: [
+      { ad: 'cagri', etiket: 'Çağrı işareti', zorunlu: true, buyuk: true, ornek: 'TA1ABC', tam: true },
+      { ad: 'mhz', etiket: 'Frekans (MHz)', zorunlu: true, varsayilan: '145.500' }, { ad: 'mod', etiket: 'Mod', secenek: modlar },
+      { ad: 'rst_g', etiket: 'Verdiğin rapor', varsayilan: '59' }, { ad: 'rst_a', etiket: 'Aldığın rapor', varsayilan: '59' },
+      { ad: 'ad', etiket: 'Adı' }, { ad: 'yer', etiket: 'Yeri (QTH)' },
+      { ad: 'utc', etiket: 'Yerel saat (boşsa şimdi)', tur: 'datetime-local', tam: true }, { ad: 'notlar', etiket: 'Not', tam: true }],
+    hazirla: d => ({ ...d, utc: d.utc ? new Date(d.utc).toISOString() : '' }),
+    ac: k => { const t = new Date(k.utc); return { ...k, utc: new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 19) }; },
+    sutunlar: [
+      { baslik: 'UTC', sinif: 'm', deger: k => k.utc.slice(0, 16).replace('T', ' ') }, { baslik: 'Çağrı', sinif: 'm', deger: k => k.cagri },
+      { baslik: 'MHz', sinif: 'm', deger: k => k.mhz.toFixed(3) }, { baslik: 'Mod', deger: k => k.mod }, { baslik: 'Rapor', sinif: 'm', deger: k => `${k.rst_g || '-'} / ${k.rst_a || '-'}` },
+      { baslik: 'QSL', ciz: qslDurumDugmesi },
+      { baslik: 'Adı', deger: k => k.ad }, { baslik: 'Yeri', deger: k => k.yer }, { baslik: 'Not', sinif: 'n', deger: k => k.notlar }],
+    dugmeler: [() => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir'), yenile => {
+      giden.addEventListener('change', yenile);
+      gelen.addEventListener('change', yenile);
+      return h('section', { class: 'qsl-filtreler' }, h('label', {}, 'Giden QSL', giden), h('label', {}, 'Gelen QSL', gelen));
+    }],
+    satirDugmesi: k => h('button', { class: 'dg kucuk qsl-ac', onclick: () => qslAc(k.id, ayarlariAc) }, 'QSL oluştur'),
+  });
+};
 
 export const roleSayfasi = kok => kayitSayfasi({
   kok, tablo: 'role', baslik: 'Röle rehberi',

@@ -67,6 +67,7 @@ def _ciktilar(cevap, boyut):
 def test_mevcut_qso_esleme_ve_kayipsiz_iki_sayfa(istemci, kart, tmp_path, monkeypatch):
     yol, istek = kart
     once = istemci.get("/api/kayit/qso").json()
+    qsl_once = istemci.get(yol + "/durum").json()
     kaynak = istemci.get(yol)
     assert kaynak.headers["Cache-Control"] == "no-store"
     assert kaynak.json()["qso"] == {**{k: QSO[k] for k in ("cagri", "mod", "rst_g", "rst_a", "ad", "yer")},
@@ -87,9 +88,11 @@ def test_mevcut_qso_esleme_ve_kayipsiz_iki_sayfa(istemci, kart, tmp_path, monkey
             "RST TX 59    RST RX 57", "2026-04-12 14:12:45 UTC  /  145.5125 MHz  /  FM"} <= set(metinler)
     assert QSO["notlar"] not in metinler
     assert istemci.get("/api/kayit/qso").json() == once
+    assert istemci.get(yol + "/durum").json() == qsl_once
     assert istemci.get(yol).json()["profil"] == {}
     with sqlite3.connect(tmp_path / "defter.db") as db:
-        assert db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall() == [("qso",), ("role",)]
+        assert db.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall() == [
+            ("qsl_details",), ("qso",), ("role",)]
 
 
 def test_ozel_png_jpeg_ve_kaynak_degismez(istemci, kart, tmp_path):
