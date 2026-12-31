@@ -11,14 +11,27 @@ from tempfile import NamedTemporaryFile
 
 from .ayarlar import CAGRI_RE
 
-MODLAR = ["FM", "SSB", "CW", "FT8", "SSTV", "PKT", "DMR"]
+MODLAR = ["FM", "SSB", "CW", "FT8", "FT4", "SSTV", "PKT", "DMR"]
+ADIF_ALTMODLAR = {"DMR": ("DIGITALVOICE", "DMR"), "FT4": ("MFSK", "FT4")}
+INTERNET_YAYILIMLARI = {"INTERNET", "ECH", "IRL"}
+QSO_EK_ALANLARI = ("ortam", "yayilim", "grid", "uydu_adi", "alis_mhz")
+QSO_ESKI_ALANLARI = "id,cagri,utc,mhz,mod,rst_g,rst_a,ad,yer,notlar"
 BANTLAR = [("160m", 1.8, 2), ("80m", 3.5, 4), ("60m", 5.06, 5.45), ("40m", 7, 7.3), ("30m", 10.1, 10.15),
            ("20m", 14, 14.35), ("17m", 18.068, 18.168), ("15m", 21, 21.45), ("12m", 24.89, 24.99),
            ("10m", 28, 29.7), ("6m", 50, 54), ("2m", 144, 148), ("70cm", 420, 450), ("23cm", 1240, 1300)]
 
+QSO_SEMA = """CREATE TABLE {tablo}(
+    id INTEGER PRIMARY KEY, cagri TEXT NOT NULL, utc TEXT NOT NULL, mhz REAL,
+    mod TEXT NOT NULL, rst_g TEXT, rst_a TEXT, ad TEXT, yer TEXT, notlar TEXT,
+    ortam TEXT NOT NULL DEFAULT 'rf', yayilim TEXT NOT NULL DEFAULT '',
+    grid TEXT NOT NULL DEFAULT '', uydu_adi TEXT NOT NULL DEFAULT '', alis_mhz REAL,
+    CHECK ((ortam = 'rf' AND yayilim IN ('', 'SAT'))
+           OR (ortam = 'internet' AND yayilim IN ('INTERNET', 'ECH', 'IRL'))),
+    CHECK (uydu_adi = '' OR yayilim = 'SAT')
+)"""
+
 SEMA = (
-    """CREATE TABLE IF NOT EXISTS qso(id INTEGER PRIMARY KEY, cagri TEXT NOT NULL, utc TEXT NOT NULL, mhz REAL NOT NULL,
-       mod TEXT NOT NULL, rst_g TEXT, rst_a TEXT, ad TEXT, yer TEXT, notlar TEXT)""",
+    QSO_SEMA.format(tablo="IF NOT EXISTS qso"),
     """CREATE TABLE IF NOT EXISTS role(id INTEGER PRIMARY KEY, ad TEXT NOT NULL, sehir TEXT, dinle REAL NOT NULL,
        gonder REAL NOT NULL, ton REAL, notlar TEXT)""",
 )
@@ -48,7 +61,13 @@ class QslDurumDegisti(ValueError):
 
 
 def bant(mhz):
+    if mhz is None:
+        return ""
     return next((ad for ad, a, b in BANTLAR if a <= mhz <= b), "")
+
+
+def mhz_metin(mhz):
+    return "" if mhz is None else f"{mhz:.6f}".rstrip("0").rstrip(".")
 
 
 def _metin(d, k, n=120):
@@ -63,6 +82,37 @@ def _mhz(deger, ad="Frekans"):
     if not 0.1 <= f <= 300_000:
         raise ValueError(f"{ad} geçersiz")
     return round(f, 6)
+
+
+def _istege_bagli_mhz(deger, ad):
+    return None if deger is None or (isinstance(deger, str) and not deger.strip()) else _mhz(deger, ad)
+
+
+def _qso_ayrintilari(d):
+    ortam = d.get("ortam", "rf")
+    yayilim = _metin(d, "yayilim").upper()
+    grid = str(d.get("grid") or "").strip()
+    ciftler = ("[A-R]{2}", "[0-9]{2}", "[A-X]{2}", "[0-9]{2}", "[A-X]{2}", "[0-9]{2}")
+    if grid and (not grid.isascii() or len(grid) not in range(2, 13, 2)
+                 or any(not re.fullmatch(kalip, grid[i:i + 2], re.IGNORECASE)
+                        for i, kalip in zip(range(0, len(grid), 2), ciftler))):
+        raise ValueError("Maidenhead karesi geçersiz")
+    uydu_adi = str(d.get("uydu_adi") or "").strip()
+    if uydu_adi and not re.fullmatch(r"[ -~]{1,48}", uydu_adi):
+        raise ValueError("Uydu adı en fazla 48 ASCII karakter olmalı")
+    if ortam == "internet":
+        yayilim = yayilim or "INTERNET"
+        if yayilim not in INTERNET_YAYILIMLARI or uydu_adi:
+            raise ValueError("İnternet görüşmesinde RF uydu bilgisi kullanılamaz")
+    elif ortam == "rf":
+        if yayilim not in ("", "SAT"):
+            raise ValueError("RF görüşmesinde internet yayılımı kullanılamaz")
+        if uydu_adi:
+            yayilim = "SAT"
+    else:
+        raise ValueError("Görüşme bağlantısı geçersiz")
+    return {"ortam": ortam, "yayilim": yayilim, "grid": grid.upper(), "uydu_adi": uydu_adi,
+            "alis_mhz": _istege_bagli_mhz(d.get("alis_mhz"), "Alış frekansı")}
 
 
 def qso_dogrula(d):
@@ -80,8 +130,9 @@ def qso_dogrula(d):
     if mod not in MODLAR:
         raise ValueError("Mod geçersiz")
     return {"cagri": cagri, "utc": t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "mhz": _mhz(d.get("mhz")), "mod": mod, "rst_g": _metin(d, "rst_g", 10), "rst_a": _metin(d, "rst_a", 10),
-            "ad": _metin(d, "ad"), "yer": _metin(d, "yer"), "notlar": _metin(d, "notlar", 500)}
+            "mhz": _istege_bagli_mhz(d.get("mhz"), "Frekans"), "mod": mod, "rst_g": _metin(d, "rst_g", 10),
+            "rst_a": _metin(d, "rst_a", 10), "ad": _metin(d, "ad"), "yer": _metin(d, "yer"),
+            "notlar": _metin(d, "notlar", 500), **_qso_ayrintilari(d)}
 
 
 def role_dogrula(d):
@@ -111,12 +162,14 @@ def ascii_yap(s):
 
 def adif(qsolar, cagri=""):
     def alan(ad, v):
-        v = ascii_yap(str(v))
+        v = "" if v is None else ascii_yap(str(v))
         return f"<{ad}:{len(v)}>{v}" if v else ""
     satir = ["OrbitShelter gorusme defteri", alan("ADIF_VER", "3.1.4") + alan("PROGRAMID", "OrbitShelter") + "<EOH>"]
     for q in qsolar:
         t = q["utc"]
-        mod, alt = ("DIGITALVOICE", "DMR") if q["mod"] == "DMR" else (q["mod"], "")
+        mod, alt = ADIF_ALTMODLAR.get(q["mod"], (q["mod"], ""))
+        gonderilen_mhz, alinan_mhz = q.get("mhz"), q.get("alis_mhz")
+        grid = q.get("grid") or ""
         # Beklemek, ADIF'te kart istendiği veya gönderim kuyruğuna alındığı anlamına gelmez.
         giden = {"gonderildi": "Y", "istenmedi": "N"}.get(q.get("qsl_giden"), "")
         gelen = {"alindi": "Y", "istenmedi": "I"}.get(q.get("qsl_gelen"), "")
@@ -124,9 +177,12 @@ def adif(qsolar, cagri=""):
         alim = q.get("alim_tarihi") or ""
         satir.append("".join([
             alan("CALL", q["cagri"]), alan("QSO_DATE", t[:10].replace("-", "")), alan("TIME_ON", t[11:19].replace(":", "")),
-            alan("FREQ", f"{q['mhz']:.6f}".rstrip("0").rstrip(".")), alan("BAND", bant(q["mhz"])),
+            alan("FREQ", mhz_metin(gonderilen_mhz)), alan("BAND", bant(gonderilen_mhz)),
+            alan("FREQ_RX", mhz_metin(alinan_mhz)), alan("BAND_RX", bant(alinan_mhz)),
             alan("MODE", mod), alan("SUBMODE", alt), alan("RST_SENT", q["rst_g"]), alan("RST_RCVD", q["rst_a"]),
             alan("NAME", q["ad"]), alan("QTH", q["yer"]), alan("COMMENT", q["notlar"]),
+            alan("GRIDSQUARE", grid[:8]), alan("GRIDSQUARE_EXT", grid[8:]),
+            alan("PROP_MODE", q.get("yayilim")), alan("SAT_NAME", q.get("uydu_adi")),
             alan("STATION_CALLSIGN", cagri), alan("QSL_SENT", giden), alan("QSL_RCVD", gelen),
             alan("QSLSDATE", gonderim.replace("-", "") if giden == "Y" else ""),
             alan("QSLRDATE", alim.replace("-", "") if gelen == "Y" else ""), "<EOR>"]))
@@ -139,17 +195,37 @@ class Defter:
     def __init__(self, klasor):
         os.makedirs(klasor, exist_ok=True)
         self.yol = os.path.join(klasor, "defter.db")
-        with self._db() as db:
+        # QSO tablosunu değiştirirken QSL satırlarına ON DELETE CASCADE uygulanmamalı.
+        with self._db(yabanci_anahtar=False) as db:
             db.execute("BEGIN IMMEDIATE")
             tablolar = {s[0] for s in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             qsl_gecisi = "qsl_details" not in tablolar
+            qso_gecisi = "qso" in tablolar and not any(s["name"] == "ortam" for s in db.execute("PRAGMA table_info(qso)"))
             if qsl_gecisi and tablolar:
                 self._yedekle("qsl-oncesi")
+            elif qso_gecisi:
+                self._yedekle("qso-oncesi")
+            if qso_gecisi:
+                self._qso_gecisi(db)
             for sorgu in SEMA:
                 db.execute(sorgu)
             if qsl_gecisi:
                 for sorgu in QSL_SEMA:
                     db.execute(sorgu)
+            if (qso_gecisi or qsl_gecisi) and db.execute("PRAGMA foreign_key_check").fetchone():
+                raise RuntimeError("Defter geçişinde geçersiz ilişki bulundu")
+
+    @staticmethod
+    def _qso_gecisi(db):
+        bagli_nesneler = db.execute("""
+            SELECT sql FROM sqlite_master WHERE tbl_name = 'qso' AND type IN ('index', 'trigger') AND sql IS NOT NULL
+        """).fetchall()
+        db.execute(QSO_SEMA.format(tablo="qso_yeni"))
+        db.execute(f"INSERT INTO qso_yeni({QSO_ESKI_ALANLARI}) SELECT {QSO_ESKI_ALANLARI} FROM qso")
+        db.execute("DROP TABLE qso")
+        db.execute("ALTER TABLE qso_yeni RENAME TO qso")
+        for nesne in bagli_nesneler:
+            db.execute(nesne["sql"])
 
     def _yedekle(self, neden):
         """Yazma kilidi tutulurken ayrı bir bağlantıyla son kaydedilmiş defteri kopyala."""
@@ -170,11 +246,11 @@ class Defter:
             gecici.unlink(missing_ok=True)
 
     @contextmanager
-    def _db(self):
+    def _db(self, *, yabanci_anahtar=True):
         db = sqlite3.connect(self.yol, timeout=10)
         db.row_factory = sqlite3.Row
         try:
-            db.execute("PRAGMA foreign_keys = ON")
+            db.execute("PRAGMA foreign_keys = ON" if yabanci_anahtar else "PRAGMA foreign_keys = OFF")
             with db:
                 yield db
         finally:
@@ -207,7 +283,8 @@ class Defter:
     def qsl_durumu_al(self, kimlik):
         with self._db() as db:
             kayit = db.execute("""
-                SELECT q.cagri, q.utc, q.mhz, q.mod, d.giden, d.gelen, d.gonderim_tarihi, d.alim_tarihi, d.notlar, d.surum
+                SELECT q.cagri, q.utc, q.mhz, q.mod, q.ortam, q.yayilim, q.grid, q.uydu_adi, q.alis_mhz,
+                       d.giden, d.gelen, d.gonderim_tarihi, d.alim_tarihi, d.notlar, d.surum
                 FROM qso AS q JOIN qsl_details AS d ON d.qso_id = q.id WHERE q.id = ?
             """, (kimlik,)).fetchone()
             return dict(kayit) if kayit else None
@@ -240,8 +317,13 @@ class Defter:
                           list(kayit.values())).lastrowid
 
     def degistir(self, tablo, kimlik, d):
-        k = self.TABLO[tablo][0](d)
         with self._db() as db:
+            if tablo == "qso" and not all(a in d for a in QSO_EK_ALANLARI):
+                db.execute("BEGIN IMMEDIATE")
+                onceki = db.execute("SELECT * FROM qso WHERE id = ?", (kimlik,)).fetchone()
+                if onceki:
+                    d = {**{a: onceki[a] for a in QSO_EK_ALANLARI}, **d}
+            k = self.TABLO[tablo][0](d)
             return db.execute(f"UPDATE {tablo} SET {','.join(x + '=?' for x in k)} WHERE id=?",
                               [*k.values(), kimlik]).rowcount > 0
 

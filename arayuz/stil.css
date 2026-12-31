@@ -204,6 +204,7 @@ dialog .kotu { background: #8c2626; border-color: #b33; }
 .qsl-baslik { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .qsl-ac { margin-right: 5px; }
 .qsl-filtreler { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.qso-baglanti small { display: block; color: var(--yazi2); font-family: var(--mono); }
 .qsl-durum-ac { text-align: left; }
 .qsl-durum-ac span { display: block; }
 .qsl-durum-alanlar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px;

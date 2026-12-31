@@ -4,17 +4,20 @@ import { h, api, bildir, dene, onayla } from './ortak.js';
 import { qslAc } from './qsl.js';
 import { qslDurumAc, qslDurumEtiketi, qslDurumSec } from './qsl_durum.js';
 import { adifAktarAc } from './adif_aktar.js';
+import { QSO_BAGLANTILARI, qsoBaglanti, qsoFrekans, qsoOrtam } from './qso.js';
 
 function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], satirDugmesi,
-  hazirla = d => d, ac = d => d, adi, listeYolu = () => 'kayit/' + tablo }) {
+  hazirla = d => d, ac = d => d, formAyarla = () => {}, adi, listeYolu = () => 'kayit/' + tablo }) {
   let duzenlenen = null, listeSurumu = 0;
   const form = h('form', { class: 'form' });
   for (const a of alanlar) {
-    const g = a.secenek ? h('select', { name: a.ad }, a.secenek.map(s => h('option', {}, s)))
-      : h('input', { name: a.ad, type: a.tur || 'text', placeholder: a.ornek || '', required: !!a.zorunlu, maxLength: 120, ...(a.tur === 'datetime-local' && { step: 1 }) });
+    const g = a.secenek ? h('select', { name: a.ad }, a.secenek.map(s => h('option', { value: s }, a.secenekMetni?.[s] ?? s)))
+      : h('input', { name: a.ad, type: a.tur || 'text', placeholder: a.ornek || '', required: !!a.zorunlu,
+        maxLength: a.uzunluk ?? 120, inputMode: a.giris || '', ...(a.tur === 'datetime-local' && { step: 1 }) });
     if (a.buyuk) g.style.textTransform = 'uppercase';
     form.append(h('label', { class: a.tam ? 'tam' : '' }, a.etiket, g));
   }
+  form.addEventListener('change', () => formAyarla(form));
   const kaydet = h('button', { class: 'dg ana' }, 'Kaydet');
   const vazgec = h('button', { class: 'dg', type: 'button', hidden: true, onclick: () => sifirla() }, 'Vazgeç');
   form.append(h('div', { class: 'dugmeler tam' }, kaydet, vazgec));
@@ -24,6 +27,7 @@ function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMeti
   function sifirla() {
     duzenlenen = null; form.reset(); vazgec.hidden = true; kaydet.textContent = t('Kaydet');
     alanlar.forEach(a => { if (a.varsayilan) form.elements[a.ad].value = a.varsayilan; });
+    formAyarla(form);
   }
   const yenile = dene(async () => {
     const surum = ++listeSurumu;
@@ -41,6 +45,7 @@ function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMeti
     duzenlenen = k.id;
     const d = ac(k);
     alanlar.forEach(a => { form.elements[a.ad].value = d[a.ad] ?? ''; });
+    formAyarla(form);
     vazgec.hidden = false; kaydet.textContent = t('Değişikliği kaydet');
     form.elements[alanlar[0].ad].focus();
   }
@@ -84,17 +89,36 @@ export const defterSayfasi = (kok, modlar, ayarlariAc) => {
     listeYolu, adi: k => k.cagri.toUpperCase(),
     alanlar: [
       { ad: 'cagri', etiket: 'Çağrı işareti', zorunlu: true, buyuk: true, ornek: 'TA1ABC', tam: true },
-      { ad: 'mhz', etiket: 'Frekans (MHz)', zorunlu: true, varsayilan: '145.500' }, { ad: 'mod', etiket: 'Mod', secenek: modlar },
+      { ad: 'yayilim', etiket: 'Bağlantı', secenek: Object.keys(QSO_BAGLANTILARI), secenekMetni: QSO_BAGLANTILARI },
+      { ad: 'mod', etiket: 'Mod', secenek: modlar },
+      { ad: 'uydu_adi', etiket: 'Uydu adı (isteğe bağlı)', uzunluk: 48, tam: true },
+      { ad: 'mhz', etiket: 'TX / uplink (MHz)', giris: 'decimal' }, { ad: 'alis_mhz', etiket: 'RX / downlink (MHz)', giris: 'decimal' },
       { ad: 'rst_g', etiket: 'Verdiğin rapor', varsayilan: '59' }, { ad: 'rst_a', etiket: 'Aldığın rapor', varsayilan: '59' },
       { ad: 'ad', etiket: 'Adı' }, { ad: 'yer', etiket: 'Yeri (QTH)' },
+      { ad: 'grid', etiket: 'Maidenhead karesi', ornek: 'KN91UA', buyuk: true, uzunluk: 12, tam: true },
       { ad: 'utc', etiket: 'Yerel saat (boşsa şimdi)', tur: 'datetime-local', tam: true }, { ad: 'notlar', etiket: 'Not', tam: true }],
-    hazirla: d => ({ ...d, utc: d.utc ? new Date(d.utc).toISOString() : '' }),
-    ac: k => { const t = new Date(k.utc); return { ...k, utc: new Date(t - t.getTimezoneOffset() * 60000).toISOString().slice(0, 19) }; },
+    formAyarla: form => {
+      const uydu = form.elements.uydu_adi;
+      uydu.disabled = uydu.closest('label').hidden = form.elements.yayilim.value !== 'SAT';
+    },
+    hazirla: d => ({ ...d, ortam: qsoOrtam(d.yayilim), uydu_adi: d.uydu_adi ?? '',
+      utc: d.utc ? new Date(d.utc).toISOString() : '' }),
+    ac: k => {
+      const saat = new Date(k.utc);
+      return { ...k, utc: new Date(saat - saat.getTimezoneOffset() * 60000).toISOString().slice(0, 19) };
+    },
     sutunlar: [
       { baslik: 'UTC', sinif: 'm', deger: k => k.utc.slice(0, 16).replace('T', ' ') }, { baslik: 'Çağrı', sinif: 'm', deger: k => k.cagri },
-      { baslik: 'MHz', sinif: 'm', deger: k => k.mhz.toFixed(3) }, { baslik: 'Mod', deger: k => k.mod }, { baslik: 'Rapor', sinif: 'm', deger: k => `${k.rst_g || '-'} / ${k.rst_a || '-'}` },
+      { baslik: 'Bağlantı', ciz: k => {
+        const frekans = qsoFrekans(k);
+        return h('span', { class: 'qso-baglanti' },
+          h('span', { textContent: [qsoBaglanti(k), k.uydu_adi].filter(Boolean).join(' · ') }),
+          frekans ? h('small', { textContent: frekans }) : null);
+      } },
+      { baslik: 'Mod', deger: k => k.mod }, { baslik: 'Rapor', sinif: 'm', deger: k => `${k.rst_g || '-'} / ${k.rst_a || '-'}` },
       { baslik: 'QSL', ciz: qslDurumDugmesi },
-      { baslik: 'Adı', deger: k => k.ad }, { baslik: 'Yeri', deger: k => k.yer }, { baslik: 'Not', sinif: 'n', deger: k => k.notlar }],
+      { baslik: 'Adı', deger: k => k.ad }, { baslik: 'Yeri', deger: k => [k.yer, k.grid].filter(Boolean).join(' · ') },
+      { baslik: 'Not', sinif: 'n', deger: k => k.notlar }],
     dugmeler: [
       () => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir'),
       yenile => h('button', { class: 'dg adif-ac', onclick: () => adifAktarAc(yenile) }, 'ADIF içe aktar'),

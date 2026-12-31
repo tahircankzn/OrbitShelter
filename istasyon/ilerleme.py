@@ -9,15 +9,29 @@ RUTBELER = [(0, "cirak"), (100, "dinleyici"), (400, "operator"), (1000, "avci"),
 
 
 def uydu_qso(q):
-    return any(abs(q["mhz"] * 1e6 - f["hz"]) <= 15_000 for u in UYDULAR.values() for f in u["inis"])
+    if q.get("ortam") == "internet":
+        return False
+    if q.get("yayilim") == "SAT":
+        return True
+    # Uydu alanı bulunmayan eski kayıtların rozetlerini koru.
+    mhz = q.get("mhz")
+    return mhz is not None and any(abs(mhz * 1e6 - f["hz"]) <= 15_000 for u in UYDULAR.values() for f in u["inis"])
 
 
 def hesapla(ayar, qso, roleler, kayit, d):
     """Her rozet: (id, bugün, hedef)"""
     izlenen = d["izlenen"]
-    uydulu = [q for q in qso if uydu_qso(q)]
-    roleli = [q for q in qso if (145.6 <= q["mhz"] < 145.8 or 438.6 <= q["mhz"] <= 440) and not uydu_qso(q)]
-    bant = {144 <= q["mhz"] <= 146 for q in qso if 144 <= q["mhz"] <= 146 or 430 <= q["mhz"] <= 440}
+    rf = [q for q in qso if q.get("ortam") != "internet"]
+    uydulu, roleli, bant = 0, 0, set()
+    for q in rf:
+        uydu = uydu_qso(q)
+        uydulu += uydu
+        mhz = q.get("mhz")
+        if mhz is None:
+            continue
+        roleli += not uydu and (145.6 <= mhz < 145.8 or 438.6 <= mhz <= 440)
+        if 144 <= mhz <= 146 or 430 <= mhz <= 440:
+            bant.add(144 <= mhz <= 146)
     yer = {q["yer"].strip().casefold() for q in qso if (q["yer"] or "").strip()}
     roz = [
         ("kurulum", int(bool(ayar["cagri"]) and ayar["enlem"] is not None), 1),
@@ -27,11 +41,11 @@ def hesapla(ayar, qso, roleler, kayit, d):
         ("bes", len({x["norad"] for x in izlenen}), len(UYDULAR)),
         ("kayit", len(kayit), 1), ("nisanci", d["duzeltme"], 1),
         ("ilkqso", len(qso), 1), ("qso10", len(qso), 10), ("qso50", len(qso), 50),
-        ("role", len(roleli), 1), ("ikibant", len(bant), 2), ("kasif", len(yer), 5),
-        ("uyduqso", len(uydulu), 1), ("sstv", sum(q["mod"] == "SSTV" for q in qso), 1), ("rehber", len(roleler), 5),
+        ("role", roleli, 1), ("ikibant", len(bant), 2), ("kasif", len(yer), 5),
+        ("uyduqso", uydulu, 1), ("sstv", sum(q["mod"] == "SSTV" for q in rf), 1), ("rehber", len(roleler), 5),
     ]
     rozetler = [{"id": k, "n": min(n, h), "hedef": h, "var": n >= h} for k, n, h in roz]
-    puan = (len(qso) * 50 + len(uydulu) * 100 + len(izlenen) * 15 + min(len(kayit), 50) * 10 + min(d["duzeltme"], 20) * 20
+    puan = (len(qso) * 50 + uydulu * 100 + len(izlenen) * 15 + min(len(kayit), 50) * 10 + min(d["duzeltme"], 20) * 20
             + sum(r["var"] for r in rozetler) * 50)
     no = max(i for i, (p, _) in enumerate(RUTBELER) if puan >= p)
     return {"puan": puan, "rutbe": RUTBELER[no][1], "taban": RUTBELER[no][0],

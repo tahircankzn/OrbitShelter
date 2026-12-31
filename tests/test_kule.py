@@ -110,6 +110,24 @@ def test_rozet_ve_rutbe(tmp_path):
     assert Ilerleme(str(tmp_path)).al()["izlenen"] == []
 
 
+def test_yeni_qso_turleri_gercek_rf_rozetlerini_ayirir(tmp_path):
+    d = Ilerleme(str(tmp_path)).al()
+    internet = {**qso(145.65, mod="SSTV"), "ortam": "internet", "yayilim": "ECH", "alis_mhz": 435.0}
+    frekanssiz = {**qso(None), "ortam": "rf"}
+    uydu = {**qso(None, mod="FT4"), "ortam": "rf", "yayilim": "SAT", "alis_mhz": 435.0}
+
+    def rozetler(kayitlar):
+        return {r["id"]: r for r in hesapla(VARSAYILAN, kayitlar, [], [], d)["rozetler"]}
+
+    r = rozetler([internet, frekanssiz])
+    assert r["qso10"]["n"] == 2
+    assert all(not r[k]["var"] for k in ("role", "uyduqso", "sstv", "ikibant"))
+    r = rozetler([internet, uydu, qso(145.65)])
+    assert r["uyduqso"]["var"] and r["role"]["var"] and r["ikibant"]["n"] == 1
+    r = rozetler([qso(145.65), {**uydu, "mhz": 435.0}])
+    assert r["uyduqso"]["var"] and r["ikibant"]["var"]
+
+
 def test_uclar(tmp_path):
     with TestClient(olustur(str(tmp_path), cevrimici=False)) as c:
         assert c.get("/api/hafta").json() == []

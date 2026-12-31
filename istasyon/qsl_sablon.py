@@ -11,6 +11,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 from .ayarlar import KOK
+from .defter import mhz_metin
 from .qsl_yerlesim import ACIK_RENK, ARKA_AYRINTILAR, KALIN_ALANLAR, QR, VURGU_RENK, duzeni_ac
 
 BOYUT = (1500, 960)
@@ -124,13 +125,24 @@ def _qr_yerles(resim, url, alan=QR):
 def _alan_metinleri(qso, cagri, profil, dil):
     tr = dil == "tr"
     utc = qso["utc"].replace("T", " ").removesuffix("Z")
-    mhz = f"{qso['mhz']:.6f}".rstrip("0").rstrip(".")
+    tx, rx = (mhz_metin(qso.get(k)) for k in ("mhz", "alis_mhz"))
+    uydu = qso.get("yayilim") == "SAT"
+    gonderim = ("TX " if uydu or rx else "") + f"{tx} MHz" if tx else ""
+    alis = f"RX {rx} MHz" if rx else ""
+    kanal = ""
+    if qso.get("ortam") == "internet":
+        kanal = {"ECH": "EchoLink", "IRL": "IRLP"}.get(qso.get("yayilim"), "İnternet" if tr else "Internet")
+    elif uydu:
+        kanal = qso.get("uydu_adi") or ("Uydu" if tr else "Satellite")
+    ayrinti = "  /  ".join(yazi for yazi in (f"{utc} UTC", kanal, gonderim, alis, qso["mod"]) if yazi)
+    qth = f"QTH  {qso['yer']}" if qso["yer"] else ""
+    grid = f"{'Kare' if tr else 'Grid'}  {qso['grid']}" if qso.get("grid") else ""
     rst = "    ".join(f"{etiket} {qso[k]}" for k, etiket in (("rst_g", "RST TX"), ("rst_a", "RST RX")) if qso[k])
     metinler = {"on_baslik": "QSL KARTI" if tr else "QSL CARD", "on_cagri": cagri, "on_ad": profil.get("ad"),
                "on_qth": profil.get("qth"), "on_lokator": profil.get("lokator"),
                "arka_baslik": "GÖRÜŞME ONAYI" if tr else "CONTACT CONFIRMATION",
-               "arka_cagrilar": f"{cagri}  →  {qso['cagri']}", "arka_utc": f"{utc} UTC  /  {mhz} MHz  /  {qso['mod']}",
-               "arka_rst": rst, "arka_ad": qso["ad"], "arka_qth": f"QTH  {qso['yer']}" if qso["yer"] else ""}
+               "arka_cagrilar": f"{cagri}  →  {qso['cagri']}", "arka_utc": ayrinti, "arka_rst": rst,
+               "arka_ad": qso["ad"], "arka_qth": "  /  ".join(filter(None, (qth, grid)))}
     for anahtar, etiket in (("cihaz", "Cihaz" if tr else "Rig"), ("anten", "Anten" if tr else "Antenna"),
                             ("guc", "Güç" if tr else "Power")):
         deger = profil.get(anahtar)
