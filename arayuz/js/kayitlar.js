@@ -6,6 +6,7 @@ import { qslDurumAc, qslDurumEtiketi, qslDurumSec } from './qsl_durum.js';
 import { adifAktarAc } from './adif_aktar.js';
 import { QSO_BAGLANTILARI, qsoBaglanti, qsoFrekans, qsoOrtam } from './qso.js';
 import { wsjtxAc } from './wsjtx.js';
+import { qslServisAc } from './qsl_servis.js';
 
 function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], satirDugmesi,
   hazirla = d => d, ac = d => d, formAyarla = () => {}, adi, listeYolu = () => 'kayit/' + tablo }) {
@@ -85,7 +86,7 @@ export const defterSayfasi = (kok, modlar, ayarlariAc) => {
   }
   return kayitSayfasi({
     kok, tablo: 'qso', baslik: 'Görüşme defteri',
-    aciklama: 'Kayıtlar yalnız bu bilgisayarda durur. ADIF dosyası diğer defter programlarında açılır.',
+    aciklama: 'Kayıtlar bu bilgisayarda saklanır. ADIF dosyası diğer defter programlarında açılır.',
     bosMetin: () => giden.value || gelen.value ? 'Seçilen QSL durumlarına uyan görüşme yok.' : 'Henüz görüşme yok. İlk görüşmeni forma yaz.',
     listeYolu, adi: k => k.cagri.toUpperCase(),
     alanlar: [
@@ -130,7 +131,10 @@ export const defterSayfasi = (kok, modlar, ayarlariAc) => {
         return h('section', { class: 'qsl-filtreler' }, h('label', {}, 'Giden QSL', giden), h('label', {}, 'Gelen QSL', gelen));
       },
     ],
-    satirDugmesi: k => h('button', { class: 'dg kucuk qsl-ac', onclick: () => qslAc(k.id, ayarlariAc) }, 'QSL oluştur'),
+    satirDugmesi: k => h('span', { class: 'defter-qsl-islemleri' },
+      h('button', { class: 'dg kucuk qsl-ac', onclick: () => qslAc(k.id, ayarlariAc) }, 'QSL oluştur'),
+      h('button', { class: 'dg kucuk qsl-servis-ac', 'aria-label': t('{0} görüşmesinin QSL servisleri', k.cagri),
+        onclick: () => qslServisAc(k) }, 'QSL servisleri')),
   });
 };
 

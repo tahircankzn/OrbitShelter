@@ -190,6 +190,14 @@ dialog .kotu { background: #8c2626; border-color: #b33; }
 /* QSL Studio */
 #qsl-studio { width: min(1000px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
 #qsl-durum { width: min(560px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
+#qsl-servis { width: min(640px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
+.qsl-servis-form { display: grid; gap: 10px; margin: 12px 0; }
+.qsl-servis-form > label { display: grid; gap: 4px; min-width: 0; }
+.qsl-servis-form > .dg { justify-self: start; }
+.qsl-servis-form input { width: 100%; }
+.qsl-servis-adif { padding: 8px; border: 1px solid var(--cizgi); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.qsl-servis-ac { margin-right: 5px; }
+#qsl-servis button:disabled { opacity: .5; cursor: default; }
 #wsjtx { width: min(760px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
 .wsjtx-ayar { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; min-width: 0; border: 0; margin: 12px 0 4px; padding: 0; }
 .wsjtx-ayar input[type=number] { width: 105px; }

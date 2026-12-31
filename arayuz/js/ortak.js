@@ -18,9 +18,9 @@ export function h(ad, oz = {}, ...cocuk) {
   return e;
 }
 
-export async function api(yol, yontem = 'GET', govde) {
+export async function api(yol, yontem = 'GET', govde, basliklar = {}) {
   const r = await fetch('/api/' + yol, govde === undefined ? { method: yontem }
-    : { method: yontem, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(govde) });
+    : { method: yontem, headers: { 'Content-Type': 'application/json', ...basliklar }, body: JSON.stringify(govde) });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof d.detail === 'string' ? t(d.detail) : t('İstek başarısız ({0})', r.status));
   return d;
