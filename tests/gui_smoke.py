@@ -119,7 +119,31 @@ def main():
                     bekle(lambda: js("document.querySelector('[data-p=defter] .bos')?.textContent === 'No contacts match the selected QSL statuses.'"),
                           "Incoming status filter did not exclude the pending contact")
                     assert defter.qsl_durumu_al(1)["gonderim_tarihi"] == "2026-05-02"
-                    sonuc.append("PASS GTK/WebKit QSL editor, PNG/PDF downloads, status tracking, drafts, filters, and server shutdown")
+
+                    js("const filtre = document.querySelector('.qsl-filtreler select[name=gelen]'); filtre.value = ''; filtre.dispatchEvent(new Event('change'));")
+                    js("document.querySelector('.adif-ac').click()")
+                    js("""
+                        const adi = '<CALL:6>TA3ABC<QSO_DATE:8>20260412<TIME_ON:4>1500<FREQ:5>145.5<MODE:2>FM<EOR>';
+                        const dosyalar = new DataTransfer();
+                        dosyalar.items.add(new File([adi + adi + '<CALL:6>TA4ABC<EOR>'], 'test.adi'));
+                        const dosya = document.querySelector('#adif-aktar input[type=file]');
+                        dosya.files = dosyalar.files;
+                        dosya.dispatchEvent(new Event('change'));
+                    """)
+                    bekle(lambda: js("document.querySelectorAll('#adif-aktar tbody tr').length === 3"),
+                          "ADIF preview did not show all three records")
+                    assert js("document.querySelector('#adif-aktar footer .ana').disabled"), "ADIF import should require a selection"
+                    assert len(defter.liste("qso")) == 1, "ADIF preview modified the logbook"
+                    js("document.querySelector('#adif-aktar tbody input[type=checkbox]').click()")
+                    js("document.querySelector('#adif-aktar footer .ana').click()")
+                    bekle(lambda: js("document.querySelector('#adif-aktar [role=status]')?.textContent.startsWith('1 added')"),
+                          lambda: "ADIF import did not finish: " + str(js("document.querySelector('#adif-aktar [role=status]')?.textContent")))
+                    assert {q["cagri"] for q in defter.liste("qso")} == {"TA1ABC", "TA3ABC"}
+                    assert len(list(Path(data).glob("defter-adif-oncesi-*.db"))) == 1
+                    js("document.querySelector('#adif-aktar header button').click()")
+                    bekle(lambda: js("!document.querySelector('#adif-aktar') && document.querySelector('[data-p=defter] tbody')?.textContent.includes('TA3ABC')"),
+                          "Imported contact did not appear in the logbook")
+                    sonuc.append("PASS GTK/WebKit QSL editor, PNG/PDF downloads, status tracking, drafts, filters, ADIF import, and server shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

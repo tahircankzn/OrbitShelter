@@ -3,6 +3,7 @@ import { t } from './dil.js';
 import { h, api, bildir, dene, onayla } from './ortak.js';
 import { qslAc } from './qsl.js';
 import { qslDurumAc, qslDurumEtiketi, qslDurumSec } from './qsl_durum.js';
+import { adifAktarAc } from './adif_aktar.js';
 
 function kayitSayfasi({ kok, baslik, aciklama, tablo, alanlar, sutunlar, bosMetin, dugmeler = [], satirDugmesi,
   hazirla = d => d, ac = d => d, adi, listeYolu = () => 'kayit/' + tablo }) {
@@ -94,11 +95,15 @@ export const defterSayfasi = (kok, modlar, ayarlariAc) => {
       { baslik: 'MHz', sinif: 'm', deger: k => k.mhz.toFixed(3) }, { baslik: 'Mod', deger: k => k.mod }, { baslik: 'Rapor', sinif: 'm', deger: k => `${k.rst_g || '-'} / ${k.rst_a || '-'}` },
       { baslik: 'QSL', ciz: qslDurumDugmesi },
       { baslik: 'Adı', deger: k => k.ad }, { baslik: 'Yeri', deger: k => k.yer }, { baslik: 'Not', sinif: 'n', deger: k => k.notlar }],
-    dugmeler: [() => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir'), yenile => {
-      giden.addEventListener('change', yenile);
-      gelen.addEventListener('change', yenile);
-      return h('section', { class: 'qsl-filtreler' }, h('label', {}, 'Giden QSL', giden), h('label', {}, 'Gelen QSL', gelen));
-    }],
+    dugmeler: [
+      () => h('a', { class: 'dg', href: '/api/defter.adi', download: 'defter.adi' }, 'ADIF indir'),
+      yenile => h('button', { class: 'dg adif-ac', onclick: () => adifAktarAc(yenile) }, 'ADIF içe aktar'),
+      yenile => {
+        giden.addEventListener('change', yenile);
+        gelen.addEventListener('change', yenile);
+        return h('section', { class: 'qsl-filtreler' }, h('label', {}, 'Giden QSL', giden), h('label', {}, 'Gelen QSL', gelen));
+      },
+    ],
     satirDugmesi: k => h('button', { class: 'dg kucuk qsl-ac', onclick: () => qslAc(k.id, ayarlariAc) }, 'QSL oluştur'),
   });
 };
