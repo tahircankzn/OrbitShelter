@@ -98,8 +98,10 @@ resim gelirken satır satır oluşur ve bitince Kayıtlar sayfasına kaydedilir.
 - **Kartı önizle** iki yüzü birlikte üretir. Ön ve arka PNG’leri ayrı ayrı veya ön yüz ilk sayfada olacak şekilde iki sayfalı PDF olarak indirebilirsiniz. PDF, PNG ile aynı pikselleri kayıpsız ve kırpmasız içerir. Varsayılan kart 1500 × 960 piksel, baskı ölçeği 300 DPI’dır.
 - Her yüz için isteğe bağlı tek kareli PNG veya JPEG seçilebilir. Dosya başına 6 MiB ve 2,5 milyon piksel sınırı vardır. Genişlik 480–2400, yükseklik 300–2400 piksel olmalıdır. İki görsel seçilirse ölçüleri eşleşmelidir. Bir yüz boşsa seçilen görselin ölçülerinde varsayılan tasarım kullanılır.
 - **Profili kaydet** ad, locator, QTH, cihaz, anten, güç ve QR adresini çağrı işaretine bağlı olarak yerel ayarlara kaydeder. Profil alanları boş bırakılabilir. Bir QR adresi girildiğinde yerel olarak bir kod oluşturulur. Kart üretimi ve indirme çevrimdışı çalışır. Seçilen görseller bellekte işlenir ve görüşme defterine yazılmaz.
+- **Şablonu düzenle** ile ön ve arka yüz arasında geçin. Kutuları sürükleyin veya ok tuşlarıyla hareket ettirin. Alan ayarlarından konumu, boyutu, yazı rengini, hizalamayı ve görünürlüğü değiştirin. Arka yüzdeki QR alanı sessiz kenar boşluğuyla birlikte metin alanlarından ayrı durmalıdır.
+- **Şablonu kaydet**, yerleşimi ve seçilen görselleri yerel veri klasöründeki tek etkin şablonda saklar. Studio yeniden açıldığında bu şablon yüklenir. **Varsayılan şablon** taslağı ilk yerleşim ve görsellere döndürür. **İptal** taslak değişikliklerini geri alır. Operatör bilgilerini saklamak için **Profili kaydet** kullanılır.
 
-**English.** Open a contact from **Logbook → Create QSL** and confirm the callsign you used. Select **Preview card**, then download either PNG or the two-page PDF. Artwork and operator profile fields are optional. QR codes, previews and exports are generated locally. The same files are available in browser and desktop mode.
+**English.** Open a contact from **Logbook → Create QSL** and confirm the callsign you used. Select **Edit template** to arrange both sides and save the layout and artwork locally. Select **Preview card** to download either PNG or the two-page PDF. Previews, exports, and QR codes are generated locally in browser and desktop mode.
 
 ## Bölümler
 

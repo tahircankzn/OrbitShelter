@@ -1,5 +1,6 @@
 import { h, api } from './ortak.js';
 import { t, ingilizce } from './dil.js';
+import { qslEditor } from './qsl_editor.js';
 
 const ALANLAR = [
   ['ad', 'Operatör adı', 120], ['lokator', 'Locator', 8], ['qth', 'Operatör QTH', 120],
@@ -26,7 +27,11 @@ function kartAdresi(metin, type) {
 
 export async function qslAc(kimlik, ayarlariAc) {
   const d = h('dialog', { id: 'qsl-studio', 'aria-labelledby': 'qsl-baslik' });
-  const kapat = h('button', { class: 'dg', type: 'button', onclick: () => d.close() }, 'Kapat');
+  let editor;
+  const kapat = h('button', { class: 'dg', type: 'button', onclick: () => {
+    if (!editor) d.close();
+    else if (!editor.kaydediyor) editorKapat();
+  } }, 'Kapat');
   const icerik = h('section');
   const durum = h('p', { class: 'not', role: 'status' }, 'QSL kaydı açılıyor…');
   const cikti = h('section', { class: 'qsl-cikti', hidden: true });
@@ -41,33 +46,65 @@ export async function qslAc(kimlik, ayarlariAc) {
     durum.textContent = t(mesaj);
     durum.classList.toggle('uyar', hata);
   };
-  d.addEventListener('close', () => { ciktiyiTemizle(); d.remove(); }, { once: true });
+  function editorKapat() {
+    editor.bitir();
+    editor = null;
+    icerik.hidden = durum.hidden = false;
+    cikti.hidden = !cikti.childElementCount;
+    bildir(cikti.hidden ? '' : 'QSL kartı hazır');
+    d.querySelector('.qsl-duzenle')?.focus();
+  }
+  d.addEventListener('cancel', e => {
+    if (!editor) return;
+    e.preventDefault();
+    if (!editor.kaydediyor) editorKapat();
+  });
+  d.addEventListener('close', () => { editor?.bitir(); ciktiyiTemizle(); d.remove(); }, { once: true });
   d.append(h('header', { class: 'qsl-baslik' }, h('h2', { id: 'qsl-baslik' }, 'QSL Studio'), kapat), icerik, durum, cikti);
   document.body.append(d);
   d.showModal();
-  let veri;
-  try {
-    veri = await api(`qsl/${kimlik}`);
-  } catch (e) {
-    bildir(e.message, true);
+  const [kaynak, saklanan] = await Promise.allSettled([api(`qsl/${kimlik}`), api('qsl/sablon')]);
+  if (kaynak.status === 'rejected') {
+    bildir(kaynak.reason.message, true);
     return;
   }
   if (!d.open) return;
-  const { qso, cagri, profil, kayit } = veri;
+  const { qso, cagri, profil, kayit } = kaynak.value;
   icerik.append(h('p', { class: 'not', textContent: `${qso.cagri} · ${qso.utc.replace('T', ' ').replace('Z', '')} UTC · ${qso.mhz} MHz · ${qso.mod}` }));
   if (!cagri) {
     bildir('QSL kartı için çağrı işaretini Ayarlar sayfasından girin.', true);
     icerik.append(h('button', { class: 'dg', type: 'button', onclick: () => { d.close(); ayarlariAc(); } }, 'Ayarlar'));
     return;
   }
-  bildir('');
+  const sablonBilgisi = saklanan.status === 'fulfilled' ? saklanan.value : null;
+  let sablon = sablonBilgisi?.sablon ?? { on: '', arka: '', yerlesim: null };
+  let sablonSurum = sablonBilgisi?.surum ?? null;
+  bildir(sablonBilgisi ? '' : saklanan.reason.message, !sablonBilgisi);
   const form = h('form');
   const onay = h('input', { id: 'qsl-onay', type: 'checkbox', required: true });
   const goruntu = h('fieldset', { class: 'qsl-alanlar' }, h('legend', {}, 'Kart görselleri'));
   const on = h('input', { type: 'file', name: 'on', accept: 'image/png,image/jpeg,.png,.jpg,.jpeg' });
   const arka = h('input', { type: 'file', name: 'arka', accept: on.accept });
-  goruntu.append(h('label', {}, 'Ön yüz görseli', on), h('label', {}, 'Arka yüz görseli', arka),
-    h('p', { class: 'not qsl-tam' }, 'PNG veya JPEG seçin. İki dosya seçerseniz boyutları eşit olmalı. Boş bıraktığınız yüz için varsayılan tasarım kullanılır.'));
+  const gorselGirdileri = { on, arka };
+  const gorselKontrolleri = Object.entries(gorselGirdileri).map(([yuz, girdi]) => {
+    const not = h('small', { class: 'not' }, 'Kayıtlı şablon görseli kullanılıyor');
+    const sil = h('button', { type: 'button', class: 'dg kucuk', onclick: () => {
+      girdi.value = '';
+      sablon = { ...sablon, [yuz]: '' };
+      gorselDurumu();
+      ciktiyiTemizle();
+    } }, 'Varsayılan görseli kullan');
+    goruntu.append(h('section', { class: 'qsl-gorsel-sec' }, h('label', {}, yuz === 'on' ? 'Ön yüz görseli' : 'Arka yüz görseli', girdi), not, sil));
+    return { yuz, girdi, not, sil };
+  });
+  function gorselDurumu() {
+    for (const { yuz, girdi, not, sil } of gorselKontrolleri) {
+      not.hidden = !sablon[yuz] || !!girdi.files.length;
+      sil.hidden = !sablon[yuz] && !girdi.files.length;
+    }
+  }
+  gorselDurumu();
+  goruntu.append(h('p', { class: 'not qsl-tam' }, 'PNG veya JPEG seçin. İki dosya seçerseniz boyutları eşit olmalı.'));
 
   const alanlar = h('fieldset', { class: 'qsl-alanlar' }, h('legend', {}, 'Operatör kart profili (isteğe bağlı)'));
   const girdiler = ALANLAR.map(([ad, etiket, maxLength]) => {
@@ -78,10 +115,11 @@ export async function qslAc(kimlik, ayarlariAc) {
   const profilAl = () => Object.fromEntries(girdiler.map(girdi => [girdi.name, girdi.value]));
   const onizle = h('button', { class: 'dg ana' }, 'Kartı önizle');
   const kaydet = h('button', { class: 'dg', type: 'button' }, 'Profili kaydet');
+  const duzenle = h('button', { class: 'dg qsl-duzenle', type: 'button', disabled: !sablonBilgisi }, 'Şablonu düzenle');
   const kontrol = h('fieldset', { class: 'qsl-kontrol' }, goruntu, alanlar,
     h('p', { class: 'uyar' }, 'Defter, eski görüşmelerin operatör çağrısını saklamıyor. Kartı oluşturmadan önce bu görüşmedeki çağrınızı doğrulayın.'),
     h('label', { class: 'yan' }, onay, t('Bu görüşmede {0} çağrı işaretini kullandım.', cagri)),
-    h('footer', { class: 'dugmeler' }, onizle, kaydet));
+    h('footer', { class: 'dugmeler' }, onizle, duzenle, kaydet));
   form.append(kontrol);
   icerik.append(form);
 
@@ -104,16 +142,46 @@ export async function qslAc(kimlik, ayarlariAc) {
       bildir('QSL profili kaydedildi');
     });
   });
-  form.addEventListener('input', () => { ciktiyiTemizle(); bildir(''); });
+  async function sablonAl() {
+    const [onGorsel, arkaGorsel] = await Promise.all([
+      on.files[0] ? gorselOku(on.files[0]) : sablon.on,
+      arka.files[0] ? gorselOku(arka.files[0]) : sablon.arka,
+    ]);
+    return { yerlesim: sablon.yerlesim, on: onGorsel, arka: arkaGorsel };
+  }
+  const kartIstegi = taslak => ({ kayit, onayli_cagri: cagri, dil: ingilizce() ? 'en' : 'tr', profil: profilAl(), ...taslak });
+  duzenle.addEventListener('click', () => {
+    if (!form.reportValidity()) return;
+    isle('QSL kartı hazırlanıyor…', async () => {
+      const taslak = await sablonAl();
+      if (!d.open) return;
+      editor = qslEditor({ varsayilan: sablonBilgisi.varsayilan, sablon: taslak, kapat: editorKapat,
+        qrAdresiVar: !!profilAl().qr_url.trim(),
+        pngAdresi: veri => kartAdresi(veri, 'image/png'),
+        onizle: (s, yuz) => api(`qsl/${kimlik}`, 'POST', { ...kartIstegi(s), onizleme_yuzu: yuz }),
+        kaydet: async s => {
+          const sonuc = await api(`qsl/${kimlik}/sablon`, 'PUT', { ...kartIstegi(s), sablon_surum: sablonSurum });
+          sablon = s;
+          sablonSurum = sonuc.surum;
+          on.value = arka.value = '';
+          gorselDurumu();
+          ciktiyiTemizle();
+          editorKapat();
+          bildir('QSL şablonu kaydedildi');
+        } });
+      icerik.hidden = durum.hidden = cikti.hidden = true;
+      d.append(editor.kok);
+      d.scrollTop = 0;
+      editor.kok.querySelector('select').focus();
+    });
+  });
+  form.addEventListener('input', () => { gorselDurumu(); ciktiyiTemizle(); bildir(''); });
   form.addEventListener('submit', e => {
     e.preventDefault();
     if (!onay.checked) return;
     ciktiyiTemizle();
     isle('QSL kartı hazırlanıyor…', async () => {
-      const [onGorsel, arkaGorsel] = await Promise.all([gorselOku(on.files[0]), gorselOku(arka.files[0])]);
-      const kart = await api(`qsl/${kimlik}`, 'POST', {
-        kayit, onayli_cagri: cagri, dil: ingilizce() ? 'en' : 'tr', profil: profilAl(), on: onGorsel, arka: arkaGorsel,
-      });
+      const kart = await api(`qsl/${kimlik}`, 'POST', kartIstegi(await sablonAl()));
       if (!d.open) return;
       const dosya = `QSL-${qso.cagri.replace('/', '-')}-${qso.utc.slice(0, 10)}`;
       const yuzler = [['on', 'Ön yüz', 'Ön PNG indir', 'front'], ['arka', 'Arka yüz', 'Arka PNG indir', 'back']];

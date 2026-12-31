@@ -1,4 +1,4 @@
-"""Sabit ön/arka yerleşim. Önizleme ve dışa aktarma aynı RGB kartları kullanır."""
+"""Önizleme ve dışa aktarma için aynı RGB kartları üretir."""
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
@@ -11,6 +11,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen.canvas import Canvas
 
 from .ayarlar import KOK
+from .qsl_yerlesim import ACIK_RENK, ARKA_AYRINTILAR, KALIN_ALANLAR, QR, VURGU_RENK, duzeni_ac
 
 BOYUT = (1500, 960)
 DPI = 300
@@ -19,8 +20,6 @@ GORSEL_PIKSEL = 2_500_000
 GORSEL_BICIMLERI = ("PNG", "JPEG")
 FONT_KLASORU = Path(KOK) / "arayuz" / "varlik" / "qsl"
 KART_RENK = "#13242e"
-ACIK_RENK = "#f8f2e4"
-VURGU_RENK = "#ffd080"
 
 
 def gorsel_ac(ham):
@@ -60,14 +59,15 @@ def _kutu(boyut, oranlar):
     return round(x1 * en), round(y1 * boy), round(x2 * en), round(y2 * boy)
 
 
-def _metin(ciz, boyut, metin, oranlar, olcek, *, kalin=False, renk=ACIK_RENK):
+def _metin(ciz, boyut, metin, oranlar, olcek, *, kalin=False, renk=ACIK_RENK, hiza="sol"):
     if not metin:
         return
     # Eski defterdeki sekme ve satır sonları kartta normal boşlukla gösterilir.
     metin = normalize("NFC", " ".join(metin.split()))
     x1, y1, x2, y2 = _kutu(boyut, oranlar)
     mevcut = min(boyut)
-    en_az, en_cok = max(10, int(mevcut * .012)), max(11, int(mevcut * olcek))
+    en_cok = max(10, int(mevcut * olcek))
+    en_az = min(en_cok, max(10, int(mevcut * .012)))
     bulunan = None
     while en_az <= en_cok:
         punto = (en_az + en_cok) // 2
@@ -75,14 +75,16 @@ def _metin(ciz, boyut, metin, oranlar, olcek, *, kalin=False, renk=ACIK_RENK):
         font = ImageFont.truetype(BytesIO(_font_verisi(kalin)), punto, layout_engine=ImageFont.Layout.BASIC)
         sol, ust, sag, alt = ciz.textbbox((0, 0), metin, font=font)
         if sag - sol <= x2 - x1 and alt - ust <= y2 - y1:
-            bulunan = (font, sol, ust, alt)
+            bulunan = (font, sol, ust, sag, alt)
             en_az = punto + 1
         else:
             en_cok = punto - 1
     if bulunan is None:
         raise ValueError("QSL metni karta sığmıyor. Metni kısaltın veya daha geniş bir görsel seçin.")
-    font, sol, ust, alt = bulunan
-    ciz.text((x1 - sol, y1 + (y2 - y1 - (alt - ust)) // 2 - ust), metin, font=font, fill=renk)
+    font, sol, ust, sag, alt = bulunan
+    bosluk = x2 - x1 - (sag - sol)
+    x = x1 + {"sol": 0, "orta": bosluk // 2, "sag": bosluk}[hiza]
+    ciz.text((x - sol, y1 + (y2 - y1 - (alt - ust)) // 2 - ust), metin, font=font, fill=renk)
 
 
 def _zemin(boyut, on):
@@ -102,14 +104,14 @@ def _zemin(boyut, on):
     return resim
 
 
-def _qr_yerles(resim, url):
+def _qr_yerles(resim, url, alan=QR):
     qr = QRCode(border=4, box_size=1)
     qr.add_data(url)
     try:
         qr.make(fit=True)
     except DataOverflowError:
         raise ValueError("QSL QR adresi karta sığmıyor") from None
-    x1, y1, x2, y2 = _kutu(resim.size, (.61, .42, .92, .89))
+    x1, y1, x2, y2 = _kutu(resim.size, alan.sinir)
     moduller = len(qr.get_matrix())
     hucre = min(x2 - x1, y2 - y1) // moduller
     if hucre < 2:
@@ -119,45 +121,48 @@ def _qr_yerles(resim, url):
     resim.paste(kod, (x2 - kod.width, y2 - kod.height))
 
 
-def kartlar(qso, cagri, profil, dil, on=None, arka=None):
+def _alan_metinleri(qso, cagri, profil, dil):
+    tr = dil == "tr"
+    utc = qso["utc"].replace("T", " ").removesuffix("Z")
+    mhz = f"{qso['mhz']:.6f}".rstrip("0").rstrip(".")
+    rst = "    ".join(f"{etiket} {qso[k]}" for k, etiket in (("rst_g", "RST TX"), ("rst_a", "RST RX")) if qso[k])
+    metinler = {"on_baslik": "QSL KARTI" if tr else "QSL CARD", "on_cagri": cagri, "on_ad": profil.get("ad"),
+               "on_qth": profil.get("qth"), "on_lokator": profil.get("lokator"),
+               "arka_baslik": "GÖRÜŞME ONAYI" if tr else "CONTACT CONFIRMATION",
+               "arka_cagrilar": f"{cagri}  →  {qso['cagri']}", "arka_utc": f"{utc} UTC  /  {mhz} MHz  /  {qso['mod']}",
+               "arka_rst": rst, "arka_ad": qso["ad"], "arka_qth": f"QTH  {qso['yer']}" if qso["yer"] else ""}
+    for anahtar, etiket in (("cihaz", "Cihaz" if tr else "Rig"), ("anten", "Anten" if tr else "Antenna"),
+                            ("guc", "Güç" if tr else "Power")):
+        deger = profil.get(anahtar)
+        metinler[f"arka_{anahtar}"] = f"{etiket}  {deger}" if deger else ""
+    return metinler
+
+
+def kartlar(qso, cagri, profil, dil, on=None, arka=None, yerlesim=None):
     if on is not None and arka is not None and on.size != arka.size:
         raise ValueError("QSL ön ve arka görsellerinin boyutları eşit olmalı")
     boyut = on.size if on is not None else arka.size if arka is not None else BOYUT
     on = on if on is not None else _zemin(boyut, True)
     arka = arka if arka is not None else _zemin(boyut, False)
-    tr = dil == "tr"
-    ciz = ImageDraw.Draw(on)
-    ciz.rectangle(_kutu(boyut, (.055, .082, .54, .21)), fill=KART_RENK)
-    ciz.rectangle(_kutu(boyut, (.055, .51, .945, .925)), fill=KART_RENK)
-    _metin(ciz, boyut, "QSL KARTI" if tr else "QSL CARD", (.08, .105, .52, .185), .035, kalin=True, renk=VURGU_RENK)
-    _metin(ciz, boyut, cagri, (.08, .53, .92, .73), .194, kalin=True)
-    _metin(ciz, boyut, profil.get("ad"), (.08, .74, .92, .81), .048)
-    lokator = profil.get("lokator")
-    _metin(ciz, boyut, profil.get("qth"), (.08, .83, .72 if lokator else .92, .90), .04)
-    _metin(ciz, boyut, lokator, (.75, .83, .92, .90), .04, renk=VURGU_RENK)
-
-    ciz = ImageDraw.Draw(arka)
-    ciz.rectangle(_kutu(boyut, (.055, .07, .945, .925)), fill=KART_RENK)
-    _metin(ciz, boyut, "GÖRÜŞME ONAYI" if tr else "CONTACT CONFIRMATION", (.08, .10, .92, .18),
-           .037, kalin=True, renk=VURGU_RENK)
-    _metin(ciz, boyut, f"{cagri}  →  {qso['cagri']}", (.08, .18, .92, .32), .083, kalin=True)
-    utc = qso["utc"].replace("T", " ").removesuffix("Z")
-    mhz = f"{qso['mhz']:.6f}".rstrip("0").rstrip(".")
-    _metin(ciz, boyut, f"{utc} UTC  /  {mhz} MHz  /  {qso['mod']}", (.08, .33, .92, .41), .044)
-
+    cizimler = {"on": ImageDraw.Draw(on), "arka": ImageDraw.Draw(arka)}
+    cizimler["on"].rectangle(_kutu(boyut, (.055, .082, .54, .21)), fill=KART_RENK)
+    cizimler["on"].rectangle(_kutu(boyut, (.055, .51, .945, .925)), fill=KART_RENK)
+    cizimler["arka"].rectangle(_kutu(boyut, (.055, .07, .945, .925)), fill=KART_RENK)
+    alanlar, qr = duzeni_ac(yerlesim)
+    metinler = _alan_metinleri(qso, cagri, profil, dil)
     url = profil.get("qr_url")
-    sag = .585 if url else .92
-    rst = "    ".join(f"{etiket} {qso[k]}" for k, etiket in (("rst_g", "RST TX"), ("rst_a", "RST RX")) if qso[k])
-    satirlar = [rst, qso["ad"], f"QTH  {qso['yer']}" if qso["yer"] else ""]
-    for anahtar, etiket in (("cihaz", "Cihaz" if tr else "Rig"), ("anten", "Anten" if tr else "Antenna"),
-                              ("guc", "Güç" if tr else "Power")):
-        deger = profil.get(anahtar)
-        satirlar.append(f"{etiket}  {deger}" if deger else "")
-    for sira, metin in enumerate(s for s in satirlar if s):
-        y = .44 + sira * .075
-        _metin(ciz, boyut, metin, (.08, y, sag, y + .065), .04)
-    if url:
-        _qr_yerles(arka, url)
+    if yerlesim is None:
+        # Düzenleyici kullanılmadan oluşturulan kartlarda ilk sürümün sıkışık dizilimini koru.
+        if not metinler["on_lokator"]:
+            alanlar["on_qth"] = alanlar["on_qth"].model_copy(update={"genislik": .84})
+        for sira, k in enumerate(k for k in ARKA_AYRINTILAR if metinler[k]):
+            alanlar[k] = alanlar[k].model_copy(update={"y": .44 + sira * .075, "genislik": .505 if url else .84})
+    for k, alan in alanlar.items():
+        if alan.gorunur:
+            _metin(cizimler[k.split("_", 1)[0]], boyut, metinler[k], alan.sinir, alan.punto,
+                   kalin=k in KALIN_ALANLAR, renk=alan.renk, hiza=alan.hiza)
+    if url and qr.gorunur:
+        _qr_yerles(arka, url, qr)
     return on, arka
 
 
