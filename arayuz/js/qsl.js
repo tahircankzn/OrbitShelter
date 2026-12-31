@@ -1,6 +1,7 @@
 import { h, api } from './ortak.js';
 import { t, ingilizce } from './dil.js';
 import { qslEditor } from './qsl_editor.js';
+import { qsoOzet } from './qso.js';
 
 const ALANLAR = [
   ['ad', 'Operatör adı', 120], ['lokator', 'Locator', 8], ['qth', 'Operatör QTH', 120],
@@ -70,7 +71,7 @@ export async function qslAc(kimlik, ayarlariAc) {
   }
   if (!d.open) return;
   const { qso, cagri, profil, kayit } = kaynak.value;
-  icerik.append(h('p', { class: 'not', textContent: `${qso.cagri} · ${qso.utc.replace('T', ' ').replace('Z', '')} UTC · ${qso.mhz} MHz · ${qso.mod}` }));
+  icerik.append(h('p', { class: 'not', textContent: qsoOzet(qso) }));
   if (!cagri) {
     bildir('QSL kartı için çağrı işaretini Ayarlar sayfasından girin.', true);
     icerik.append(h('button', { class: 'dg', type: 'button', onclick: () => { d.close(); ayarlariAc(); } }, 'Ayarlar'));

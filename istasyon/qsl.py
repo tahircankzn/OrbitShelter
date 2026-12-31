@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ayarlar import qsl_profil_dogrula
-from .defter import QslDurumDegisti
+from .defter import QSO_EK_ALANLARI, QslDurumDegisti
 from .qsl_sablon import gorsel_ac, kartlar, pdf, png
 from .qsl_sakla import ISTEK_BAYT, Gorsel, Sablon, SablonDegisti, SablonDeposu, Surum
 from .qsl_yerlesim import Yerlesim, varsayilanlar
@@ -125,6 +125,7 @@ def yonlendirici(ayar, defter, klasor):
         qso, cagri, profil = kaynak(kimlik)
         # Notlar ve diğer ayarlar kart oluşturma ekranına gerekmez.
         bilgi = {k: qso[k] for k in ("cagri", "utc", "mhz", "mod", "rst_g", "rst_a", "ad", "yer")}
+        bilgi.update({k: qso[k] for k in QSO_EK_ALANLARI if qso[k] not in (None, "") and (k != "ortam" or qso[k] != "rf")})
         return JSONResponse({"qso": bilgi, "kayit": _parmak_izi(qso), "cagri": cagri, "profil": profil},
                             headers=ONBELLEK_YOK)
 

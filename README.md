@@ -117,9 +117,18 @@ resim gelirken satır satır oluşur ve bitince Kayıtlar sayfasına kaydedilir.
 - **Defter → ADIF içe aktar** ile ASCII veya UTF-8 kodlu bir `.adi` / `.adif` dosyası açın. Dosya başına sınır 5 MiB ve 10.000 kayıttır. Önizleme geçerli, geçersiz, yinelenen ve çakışan kayıtları nedenleriyle gösterir. Geçerli kayıtları tek tek veya topluca seçip **Aktar** ile kaydedin.
 - Defter ve dosya içinde aynı çağrı ile UTC dakikasındaki kayıtlar karşılaştırılır. Aktarılabilen alanları aynı olan kayıt yinelenen sayılır. Alanlar farklıysa çakışma gösterilir. Aktarım mevcut kayıtları düzenlemez ve aynı dosya yeniden aktarıldığında eklenen kayıtlar çoğalmaz.
 - Her yeni aktarım öncesinde veri klasörüne bir `defter-adif-oncesi-*.db` yedeği alınır ve doğrulanır. Seçilen yeni kayıtlar tek işlemde eklenir. Yedek ve ekleme çevrimdışı çalışır.
-- Mevcut defter için `CALL`, `QSO_DATE`, `TIME_ON`, gerçek `FREQ` (MHz) ve desteklenen `MODE` gerekir. Yalnız `BAND` içeren kayıtlardan frekans tahmin edilmez. `TIME_ON` yalnız saat ve dakika içeriyorsa saniye `00` olarak kaydedilir. RST, ad, QTH, açıklama ve uyumlu QSL durumları/tarihleri alınır. Tam aktarılamayan alanlar önizlemede listelenir. [ADI dosya biçimi](https://adif.org/314/ADIF_314.htm#ADI_File_Format)
+- İçeri aktarmak için `CALL`, `QSO_DATE`, `TIME_ON` ve desteklenen bir `MODE` gerekir. `TIME_ON` yalnız saat ve dakika içeriyorsa saniye `00` olarak kaydedilir. RST, ad, QTH, açıklama ve uyumlu QSL durumları/tarihleri alınır. Frekans, kare ve uydu bilgileri varsa ayrıca kaydedilir. Tam aktarılamayan alanlar önizlemede listelenir. [ADI dosya biçimi](https://adif.org/314/ADIF_314.htm#ADI_File_Format)
 
 **English.** In **Logbook → Import ADIF**, choose an ADI file and review the valid, invalid, duplicate and conflicting entries. Select the valid entries you want to add. The offline import verifies a local SQLite backup before adding records.
+
+### Görüşme bağlantısı ve frekanslar
+
+- **Defter** formunda RF, uydu, internet, EchoLink veya IRLP bağlantısını seçin. Gönderim ve alış frekanslarını MHz olarak ayrı ayrı girin. Bilinmeyen frekanslar boş kalabilir. Uydu görüşmelerinde uydu adı isteğe bağlıdır. Karşı istasyonun Maidenhead karesi QTH'den ayrı kaydedilir.
+- ADIF, bilinen frekansları `FREQ` ve `FREQ_RX`, bağlantı bilgisini `PROP_MODE` ve uydu adını `SAT_NAME` ile taşır. Yalnız bant adı varsa frekans bilinmiyor olarak kalır. Maidenhead karesi `GRIDSQUARE` ve gerektiğinde `GRIDSQUARE_EXT` ile taşınır. FT4, ADIF içinde `MODE=MFSK` ve `SUBMODE=FT4` olarak yazılır. [ADIF 3.1.4](https://adif.org/314/ADIF_314.htm)
+- Eski defter ilk açılışta doğrulanmış bir SQLite yedeğiyle taşınır. Yedek veri klasöründe `defter-qso-oncesi-*.db` adıyla saklanır. QSL geçişi de gerekiyorsa aynı işlem öncesi yedeğin adı `defter-qsl-oncesi-*.db` olur. Görüşme kimlikleri, eski frekanslar, notlar, QSL durumları ve röleler korunur.
+- İnternet görüşmeleri genel görüşme sayısına katılır. RF rozetlerinde çift bant için bilinen gönderim frekansı kullanılır. Açıkça uydu olarak kaydedilen bir RF görüşmesi uydu rozetine katılır. Eski defterler için frekansa dayalı uydu tanıma da korunur.
+
+**English.** The logbook separates RF and internet contacts and records optional transmit and receive frequencies, the contacted station's grid and the satellite name. FT4 is exported as `MFSK/FT4`.
 
 ## Bölümler
 

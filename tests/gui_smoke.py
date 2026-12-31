@@ -143,7 +143,34 @@ def main():
                     js("document.querySelector('#adif-aktar header button').click()")
                     bekle(lambda: js("!document.querySelector('#adif-aktar') && document.querySelector('[data-p=defter] tbody')?.textContent.includes('TA3ABC')"),
                           "Imported contact did not appear in the logbook")
-                    sonuc.append("PASS GTK/WebKit QSL editor, PNG/PDF downloads, status tracking, drafts, filters, ADIF import, and server shutdown")
+                    assert js("document.querySelector('[data-p=defter] form').elements.mhz.value === ''"), "The logbook must not prefill a frequency"
+                    js("""
+                        const form = document.querySelector('[data-p=defter] form');
+                        form.elements.cagri.value = 'TA4ABC';
+                        form.elements.yayilim.value = 'ECH';
+                        form.elements.grid.value = 'kn91ua';
+                        form.requestSubmit();
+                    """)
+                    bekle(lambda: js("document.querySelector('[data-p=defter] tbody')?.textContent.includes('EchoLink')"),
+                          "A frequency-free internet contact did not appear in the logbook")
+                    js("""
+                        const form = document.querySelector('[data-p=defter] form');
+                        form.elements.cagri.value = 'TA5ABC';
+                        form.elements.yayilim.value = 'SAT';
+                        form.elements.yayilim.dispatchEvent(new Event('change', { bubbles: true }));
+                        form.elements.uydu_adi.value = 'ISS';
+                        form.elements.alis_mhz.value = '145.8';
+                        form.elements.mod.value = 'FT4';
+                        form.requestSubmit();
+                    """)
+                    bekle(lambda: js("document.querySelector('[data-p=defter] tbody')?.textContent.includes('RX 145.8 MHz')"),
+                          "A receive-only satellite contact did not appear in the logbook")
+                    kayitlar = {q["cagri"]: q for q in defter.liste("qso")}
+                    assert kayitlar["TA4ABC"]["mhz"] is None and kayitlar["TA4ABC"]["grid"] == "KN91UA"
+                    uydu = kayitlar["TA5ABC"]
+                    assert uydu["mhz"] is None and uydu["alis_mhz"] == 145.8 and uydu["mod"] == "FT4"
+                    assert (uydu["uydu_adi"], uydu["yayilim"]) == ("ISS", "SAT"), uydu
+                    sonuc.append("PASS GTK/WebKit QSL editor, PNG/PDF, tracking, ADIF import, RF/Internet QSO forms, and server shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

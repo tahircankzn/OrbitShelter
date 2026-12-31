@@ -95,6 +95,25 @@ def test_mevcut_qso_esleme_ve_kayipsiz_iki_sayfa(istemci, kart, tmp_path, monkey
             ("qsl_details",), ("qso",), ("role",)]
 
 
+@pytest.mark.parametrize(("ekler", "beklenen"), [
+    ({"ortam": "internet", "yayilim": "ECH", "mhz": None, "grid": "KN91UA"}, ("EchoLink", "KN91UA")),
+    ({"ortam": "rf", "yayilim": "SAT", "uydu_adi": "ISS", "mhz": None, "alis_mhz": 145.8, "mod": "FT4"},
+     ("ISS", "RX 145.8 MHz", "FT4")),
+])
+def test_qsl_karti_bilinmeyen_frekans_olmadan_uretilir(istemci, ekler, beklenen):
+    kimlik = istemci.post("/api/kayit/qso", json={**QSO, **ekler}).json()["id"]
+    yol = f"/api/qsl/{kimlik}"
+    kaynak = istemci.get(yol).json()
+    metinler = qsl_sablon._alan_metinleri(kaynak["qso"], OPERATOR, {}, "en")
+    teknik = metinler["arka_utc"] + metinler["arka_qth"]
+    assert all(m in teknik for m in beklenen)
+    assert "None" not in teknik and "TX " not in teknik
+    assert ("MHz" in teknik) == (ekler.get("alis_mhz") is not None)
+    sonuc = istemci.post(yol, json={"kayit": kaynak["kayit"], "onayli_cagri": OPERATOR, "dil": "en"})
+    _ciktilar(sonuc, qsl_sablon.BOYUT)
+    assert istemci.get(yol + "/durum").json()["giden"] == "bekliyor"
+
+
 def test_ozel_png_jpeg_ve_kaynak_degismez(istemci, kart, tmp_path):
     boyut = (700, 430)
     bilgi = PngImagePlugin.PngInfo()

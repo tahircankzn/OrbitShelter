@@ -1,6 +1,7 @@
 import { api, h } from './ortak.js';
 import { t } from './dil.js';
 import { qslDurumEtiketi } from './qsl_durum.js';
+import { qsoBaglanti, qsoFrekans } from './qso.js';
 
 const DOSYA_BAYT = 5 * 1024 * 1024;
 const SAYFA_BOYUTU = 50;
@@ -20,7 +21,8 @@ function ayrintilar(satir) {
   if (!qso) return h('span', { textContent: t(neden) });
   const notlar = [
     qso.rst_g || qso.rst_a ? t('Rapor: {0} / {1}', qso.rst_g || '—', qso.rst_a || '—') : '',
-    [qso.ad, qso.yer].filter(Boolean).join(' · '),
+    [qsoBaglanti(qso), qso.uydu_adi].filter(Boolean).join(' · '),
+    [qso.ad, qso.yer, qso.grid].filter(Boolean).join(' · '),
     qso.notlar,
     qsl.qsl_giden !== 'bekliyor' || qsl.gonderim_tarihi
       ? [t('Giden: {0}', qslDurumEtiketi(qsl.qsl_giden)), qsl.gonderim_tarihi].filter(Boolean).join(' · ') : '',
@@ -50,7 +52,7 @@ export function adifAktarAc(yenile) {
   const tekrar = h('button', { class: 'dg', disabled: true, onclick: () => onizle(dosya.files[0]) }, 'Önizlemeyi yenile');
   const satirlar = h('tbody');
   const tablo = h('div', { class: 'tablo', tabIndex: 0, role: 'region', 'aria-label': t('ADIF önizlemesi') },
-    h('table', {}, h('thead', {}, h('tr', {}, ['Seç', 'Kayıt no', 'Çağrı', 'Sonuç', 'UTC', 'MHz', 'Mod', 'Ayrıntılar']
+    h('table', {}, h('thead', {}, h('tr', {}, ['Seç', 'Kayıt no', 'Çağrı', 'Sonuç', 'UTC', 'Frekans', 'Mod', 'Ayrıntılar']
       .map(baslik => h('th', { scope: 'col' }, baslik)))), satirlar));
   const bos = h('p', { class: 'bos', hidden: true }, 'Gösterilecek ADIF kaydı yok.');
   const sayfaDurumu = h('span', { class: 'not', 'aria-live': 'polite' });
@@ -87,7 +89,7 @@ export function adifAktarAc(yenile) {
       h('td', { class: 'm', textContent: s.cagri || '—' }),
       h('td', {}, DURUMLAR[s.durum]),
       h('td', { class: 'm', textContent: s.qso?.utc.slice(0, 19).replace('T', ' ') || '—' }),
-      h('td', { class: 'm', textContent: s.qso?.mhz ?? '—' }),
+      h('td', { class: 'm', textContent: s.qso ? qsoFrekans(s.qso) || '—' : '—' }),
       h('td', { textContent: s.qso?.mod || '—' }),
       h('td', { class: 'adif-ayrinti' }, ayrintilar(s)));
   }

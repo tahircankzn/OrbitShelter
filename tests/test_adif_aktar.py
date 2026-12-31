@@ -53,7 +53,7 @@ def test_onizleme_dort_sinifi_ve_salt_okunur_akis(istemci, tmp_path):
     once = istemci.get("/api/kayit/qso").json()
     yeni = _adi(call="TA2ABC")
     metin = ("\ufeffOrbitShelter\n<ADIF_VER:05:S>3.1.4<eOh>\r\n" + _adi() + yeni + yeni
-             + _adi(call="TA1ABC", time_on="1412", freq="145.6") + _adi(call="TA3ABC", freq=None, band="2m")
+             + _adi(call="TA1ABC", time_on="1412", freq="145.6") + _adi(call="TA3ABC", freq="hatalı", band="2m")
              + _adi(call="TA4ABC", freq="433.5") + _adi(call="TA4ABC", freq="433.7"))
     taslak, _ = _onizle(istemci, metin)
     assert taslak["sayilar"] == {"gecerli": 1, "gecersiz": 1, "yinelenen": 2, "cakisma": 3}
@@ -73,8 +73,9 @@ def test_alan_uzunlugu_icerikteki_sahte_bitisi_ve_unicode_metni_korur():
     s, = adif_aktar.oku(metin)
     assert s.durum == "gecerli"
     assert s.qso == {**HAM_QSO, "utc": "2026-04-12T14:12:00Z", "mod": "DMR", "rst_g": "59", "rst_a": "57",
-                     "ad": "Çağrı Şen", "yer": "Iğdır", "notlar": yorum}
-    assert s.atlanan == ["GRIDSQUARE", "STATION_CALLSIGN"]
+                     "ad": "Çağrı Şen", "yer": "Iğdır", "notlar": yorum, "grid": "KN91UA", "ortam": "rf", "yayilim": "",
+                     "uydu_adi": "", "alis_mhz": None}
+    assert s.atlanan == ["STATION_CALLSIGN"]
 
 
 @pytest.mark.parametrize("metin", [
@@ -84,9 +85,9 @@ def test_alan_uzunlugu_icerikteki_sahte_bitisi_ve_unicode_metni_korur():
     _adi(time_on=None),
     _adi(freq="1e2"),
     _adi(freq="300001"),
-    _adi(freq=None, freq_rx="145.5", band="2m"),
-    _adi(mode="MFSK", submode="FT4"),
-    _adi(prop_mode="ECH"),
+    _adi(freq_rx="-145.5"),
+    _adi(mode="MFSK", submode="JS8"),
+    _adi(prop_mode="ECH", sat_name="SO-50"),
     _adi(qso_complete="N"),
     _adi(qsl_sent="Z"),
     _adi(qsl_rcvd="Y", qslrdate="20260631"),
@@ -175,6 +176,37 @@ def test_disa_aktarilan_adif_yeni_deftere_gorusme_ve_qsl_durumunu_tasir(istemci,
         assert durum["giden"] == "gonderildi" and durum["gelen"] == "alindi"
         assert durum["gonderim_tarihi"] == "2026-06-01" and durum["alim_tarihi"] == "2026-06-02"
         assert durum["notlar"] == ""
+
+
+def test_yeni_qso_alanlari_adif_gidis_donus_ve_tekrarda_korunur(istemci, tmp_path):
+    metin = (
+        _adi(call="TA2ABC", prop_mode="ECH", freq=None, gridsquare="kn91ua", qsl_rcvd="Y")
+        + _adi(call="TA3ABC", prop_mode="SAT", sat_name="ISS", freq="145.99", freq_rx="437.8",
+               mode="MFSK", submode="FT4", gridsquare="KN91UA12", gridsquare_ext="XB34")
+        + _adi(call="TA4ABC", prop_mode="SAT", freq=None, freq_rx="145.8")
+        + _adi(call="TA5ABC", freq=None, band="2m")
+    )
+    taslak, istek = _onizle(istemci, metin)
+    assert taslak["sayilar"] == {"gecerli": 4}
+    assert taslak["satirlar"][-1]["atlanan"] == ["BAND"]
+    assert istemci.post(AKTAR, json={**istek, "secimler": [1, 2, 3, 4]}).json()["eklenen"] == 4
+    assert istemci.post(ONIZLE, json=_dosya(metin)).json()["sayilar"] == {"yinelenen": 4}
+    veri = {q["cagri"]: q for q in istemci.get("/api/kayit/qso").json()}
+    assert veri["TA2ABC"]["ortam"] == "internet" and veri["TA2ABC"]["mhz"] is None
+    assert veri["TA3ABC"]["grid"] == "KN91UA12XB34" and veri["TA3ABC"]["mod"] == "FT4"
+    assert veri["TA4ABC"]["mhz"] is None and veri["TA4ABC"]["alis_mhz"] == 145.8
+    assert veri["TA5ABC"]["mhz"] is None and veri["TA5ABC"]["alis_mhz"] is None
+    adi = istemci.get("/api/defter.adi").text
+    a, b, c, d = (next(s for s in adi.splitlines() if s.startswith(f"<CALL:6>TA{i}ABC")) for i in (2, 3, 4, 5))
+    assert "<PROP_MODE:3>ECH" in a and "<QSL_RCVD:1>Y" in a and "<FREQ" not in a and "<BAND" not in a
+    assert "<FREQ:6>145.99<BAND:2>2m<FREQ_RX:5>437.8<BAND_RX:4>70cm<MODE:4>MFSK<SUBMODE:3>FT4" in b
+    assert "<GRIDSQUARE:8>KN91UA12<GRIDSQUARE_EXT:4>XB34<PROP_MODE:3>SAT<SAT_NAME:3>ISS" in b
+    assert "<FREQ:" not in c and "<FREQ_RX:5>145.8" in c and "<SAT_NAME" not in c
+    assert "<FREQ" not in d and "<BAND" not in d and "<PROP_MODE" not in d
+    with TestClient(olustur(tmp_path / "ikinci-defter", cevrimici=False)) as ikinci:
+        _, veri = _onizle(ikinci, adi)
+        assert ikinci.post(AKTAR, json={**veri, "secimler": [1, 2, 3, 4]}).json()["eklenen"] == 4
+        assert sorted(ikinci.get("/api/defter.adi").text.splitlines()) == sorted(adi.splitlines())
 
 
 def test_kaydetmeden_once_yeni_cakisma_tum_secimi_engeller(istemci, tmp_path):

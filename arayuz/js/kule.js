@@ -4,6 +4,7 @@ import { t } from './dil.js';
 import { ikon, uyduIkon } from './simge.js';
 import { konus, adOku } from './anons.js';
 import { otoUydu } from './telsiz.js';
+import { qsoFrekans } from './qso.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const sv = (ad, oz, metin) => { const e = document.createElementNS(NS, ad); for (const k in oz) e.setAttribute(k, oz[k]); if (metin !== undefined) e.textContent = metin; return e; };
@@ -63,7 +64,7 @@ function hizliDefter() {
   const f = h('form', { id: 'k-hizli', class: 'k-hizli' },
     h('div', { class: 'bas' }, h('h3', {}, 'Hızlı defter'), h('button', { class: 'dg kucuk', type: 'button', onclick: () => $('#k-deftere').click() }, 'Defteri aç')),
     h('div', { class: 'k-hizli-giris' }, h('input', { name: 'cagri', required: true, maxLength: 20, autocomplete: 'off', spellcheck: false, placeholder: t('Çağrı işareti'), 'aria-label': t('Çağrı işareti') }),
-      h('input', { name: 'kare', maxLength: 8, autocomplete: 'off', spellcheck: false, placeholder: t('Kare'), 'aria-label': t('Kare') }), h('button', { class: 'dg ana' }, 'Kaydet')),
+      h('input', { name: 'kare', maxLength: 12, autocomplete: 'off', spellcheck: false, placeholder: t('Kare'), 'aria-label': t('Kare') }), h('button', { class: 'dg ana' }, 'Kaydet')),
     h('p', { class: 'not', id: 'k-hizli-not' }));
   f.addEventListener('submit', dene(async e => {
     e.preventDefault();
@@ -71,26 +72,29 @@ function hizliDefter() {
     if (!b || dugme.disabled) return;
     const cagri = al('cagri').value.trim().toUpperCase();
     dugme.disabled = true;
-    try { await api('kayit/qso', 'POST', { cagri, mhz: b.mhz, mod: 'FM', rst_g: '59', rst_a: '59', ad: '', yer: al('kare').value.trim().toUpperCase(), utc: '', notlar: b.uydu }); }
+    try { await api('kayit/qso', 'POST', { ...b, cagri, mod: 'FM', rst_g: '59', rst_a: '59', grid: al('kare').value }); }
     finally { dugme.disabled = false; }
     bildir(t('{0} deftere yazıldı', cagri));
     f.reset(); al('cagri').focus();
   }));
   return f;
 }
-// Deftere gönderme frekansı yazılır (ADIF'te FREQ kendi frekansındır); yalnız dinlenen kanalda dinleme frekansı
+// Uydu kanalının bilinen uplink ve downlink değerleri ayrı saklanır.
 function defterBilgi() {
   const { D } = S.kaynak(), an = Date.now() / 1000;
   if (!sonGecis || an - sonGecis.son > 900) return null;
   const f = kanalSec(sonGecis);
-  return f.mod === 'FM' ? { uydu: D.uydular[sonGecis.norad].ad, mhz: ((f.cikis_hz ?? f.hz) / 1e6).toFixed(3) } : null;
+  if (f?.mod !== 'FM') return null;
+  return { ortam: 'rf', yayilim: 'SAT', uydu_adi: D.uydular[sonGecis.norad].ad,
+    mhz: f.cikis_hz ? f.cikis_hz / 1e6 : null, alis_mhz: f.hz / 1e6 };
 }
 function hizliYaz() {
   const f = $('#k-hizli'); if (!f) return;
   const b = defterBilgi();
   for (const x of $$('.k-hizli-giris > *', f)) if (x.tagName === 'INPUT') x.disabled = !b;
   $('.ana', f).hidden = !b;
-  $('#k-hizli-not').textContent = b ? t('{0}, {1} MHz, 59. Saat kendiliğinden yazılır.', b.uydu, b.mhz) : t('Uydu geçişi başlayınca açılır.');
+  $('#k-hizli-not').textContent = b ? t('{0} · {1} · RST 59. Saat kendiliğinden yazılır.', b.uydu_adi, qsoFrekans(b))
+    : t('Uydu geçişi başlayınca açılır.');
 }
 
 // Otomatik kanal çalışıyorsa telsiz röle kanalındadır: ekran ve defter de onu göstersin

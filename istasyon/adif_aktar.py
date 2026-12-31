@@ -14,7 +14,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from .defter import qso_dogrula
+from .defter import ADIF_ALTMODLAR, INTERNET_YAYILIMLARI, QSO_EK_ALANLARI, bant, qso_dogrula
 
 DOSYA_BAYT = 5 * 1024 * 1024
 DOSYA_BASE64 = (DOSYA_BAYT + 2) // 3 * 4
@@ -22,11 +22,11 @@ KAYIT_SINIRI = 10_000
 ETIKET = re.compile(r"<([A-Z][A-Z0-9_]{0,63})(?::([0-9]+)(?::[A-Z])?)?>", re.IGNORECASE | re.ASCII)
 KONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 FREKANS = re.compile(r"\+?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)")
-OZEL_ALANLAR = {"CALL", "QSO_DATE", "TIME_ON", "FREQ", "BAND", "MODE", "SUBMODE", "QSO_COMPLETE",
-                "QSL_SENT", "QSL_RCVD", "QSLSDATE", "QSLRDATE"}
+OZEL_ALANLAR = {"CALL", "QSO_DATE", "TIME_ON", "FREQ", "FREQ_RX", "BAND", "BAND_RX", "MODE", "SUBMODE", "QSO_COMPLETE",
+                "GRIDSQUARE", "GRIDSQUARE_EXT", "PROP_MODE", "SAT_NAME", "QSL_SENT", "QSL_RCVD", "QSLSDATE", "QSLRDATE"}
 METIN_ALANLARI = {"RST_SENT": ("rst_g", 10), "RST_RCVD": ("rst_a", 10), "NAME": ("ad", 120),
                   "QTH": ("yer", 120), "COMMENT": ("notlar", 500)}
-QSO_ANAHTARLARI = ("cagri", "utc", "mhz", "mod", "rst_g", "rst_a", "ad", "yer", "notlar")
+QSO_ANAHTARLARI = ("cagri", "utc", "mhz", "mod", "rst_g", "rst_a", "ad", "yer", "notlar", *QSO_EK_ALANLARI)
 QSL_ANAHTARLARI = ("qsl_giden", "qsl_gelen", "gonderim_tarihi", "alim_tarihi")
 GIDEN = {"Y": "gonderildi", "N": "istenmedi", "I": "istenmedi", "R": "bekliyor", "Q": "bekliyor", "": "bekliyor"}
 GELEN = {"Y": "alindi", "V": "alindi", "I": "istenmedi", "N": "bekliyor", "R": "bekliyor", "": "bekliyor"}
@@ -99,6 +99,24 @@ def _qsl(alanlar, atlanan):
     return sonuc
 
 
+def _qso_ayrintilari(alanlar, atlanan):
+    gonder, alis = (alanlar.get(k, "") for k in ("FREQ", "FREQ_RX"))
+    if any(f and not FREKANS.fullmatch(f) for f in (gonder, alis)):
+        raise ValueError("FREQ veya FREQ_RX değeri geçersiz.")
+    grid, uzanti = (alanlar.get(k, "") for k in ("GRIDSQUARE", "GRIDSQUARE_EXT"))
+    if uzanti and (len(grid) != 8 or len(uzanti) < 2):
+        raise ValueError("Maidenhead karesi geçersiz")
+    if len(uzanti) > 4:
+        atlanan.add("GRIDSQUARE_EXT")
+    yayilim = alanlar.get("PROP_MODE", "").upper()
+    if yayilim and yayilim not in INTERNET_YAYILIMLARI | {"SAT"}:
+        atlanan.add("PROP_MODE")
+        yayilim = ""
+    return {"mhz": gonder, "alis_mhz": alis, "grid": grid + uzanti[:4], "yayilim": yayilim,
+            "ortam": "internet" if yayilim in INTERNET_YAYILIMLARI else "rf",
+            "uydu_adi": alanlar.get("SAT_NAME", "")}
+
+
 def _satir(no, alanlar, hata):
     satir = Satir(no, alanlar.get("CALL", "")[:20])
     try:
@@ -106,17 +124,12 @@ def _satir(no, alanlar, hata):
             raise ValueError(hata)
         if alanlar.get("QSO_COMPLETE", "").upper() not in ("", "Y"):
             raise ValueError("Görüşme tamamlanmış olarak işaretlenmemiş.")
-        if alanlar.get("PROP_MODE", "").upper() in {"ECH", "INTERNET", "IRL"}:
-            raise ValueError("Bu internet bağlantılı görüşme mevcut defterde temsil edilemiyor.")
-        frekans = alanlar.get("FREQ", "")
-        if not FREKANS.fullmatch(frekans):
-            raise ValueError("Gerçek bir FREQ (MHz) değeri gerekli.")
         if len(alanlar.get("CALL", "")) > 20:
             raise ValueError("Karşı istasyonun çağrı işareti geçersiz")
         atlanan = {ad for ad, deger in alanlar.items() if deger and ad not in OZEL_ALANLAR and ad not in METIN_ALANLARI}
         mod, alt = (alanlar.get(k, "").upper() for k in ("MODE", "SUBMODE"))
-        if mod == "DIGITALVOICE" and alt == "DMR":
-            mod, alt = "DMR", ""
+        if ADIF_ALTMODLAR.get(alt) == (mod, alt):
+            mod, alt = alt, ""
         if mod == "SSB" and alt in {"USB", "LSB"}:
             atlanan.add("SUBMODE")
             alt = ""
@@ -128,7 +141,11 @@ def _satir(no, alanlar, hata):
             if len(deger) > sinir:
                 raise ValueError("Bir metin alanı defterin uzunluk sınırını aşıyor.")
             metinler[anahtar] = deger
-        qso = qso_dogrula({"cagri": satir.cagri, "utc": _utc(alanlar), "mhz": frekans, "mod": mod, **metinler})
+        qso = qso_dogrula({"cagri": satir.cagri, "utc": _utc(alanlar), "mod": mod, **metinler,
+                           **_qso_ayrintilari(alanlar, atlanan)})
+        for alan, anahtar in (("BAND", "mhz"), ("BAND_RX", "alis_mhz")):
+            if alanlar.get(alan) and alanlar[alan].lower() != bant(qso[anahtar]):
+                atlanan.add(alan)
         qsl = _qsl(alanlar, atlanan)
     except ValueError as exc:
         satir.durum, satir.neden = "gecersiz", str(exc)

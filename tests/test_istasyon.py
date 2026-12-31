@@ -98,6 +98,41 @@ def test_qso(istemci):
     assert istemci.get("/api/kayit/sqlite_master").status_code == 404
 
 
+def test_qso_formu_baglanti_ve_frekanslari_bagimsiz_saklar(istemci):
+    q = {"cagri": "TA1ABC", "mod": "FT4", "utc": "2026-12-11T15:00:00Z"}
+    assert "FT4" in istemci.get("/api/durum").json()["modlar"]
+    r = istemci.post("/api/kayit/qso", json={**q, "ortam": "internet", "mhz": "", "grid": "kn91ua12xb34"})
+    assert r.is_success, r.text
+    kimlik = r.json()["id"]
+    kayit, = istemci.get("/api/kayit/qso").json()
+    assert (kayit["ortam"], kayit["yayilim"], kayit["mhz"], kayit["alis_mhz"], kayit["grid"]) == (
+        "internet", "INTERNET", None, None, "KN91UA12XB34",
+    )
+    # Eski istemcinin düzenlemesi yeni alanları silmemeli.
+    assert istemci.put(f"/api/kayit/qso/{kimlik}", json={**q, "notlar": "Önceki istemci"}).is_success
+    kayit, = istemci.get("/api/kayit/qso").json()
+    assert kayit["grid"] == "KN91UA12XB34" and kayit["yayilim"] == "INTERNET"
+    assert kayit["notlar"] == "Önceki istemci"
+    uydu = {**q, "ortam": "rf", "yayilim": "SAT", "grid": "KN91", "uydu_adi": "ISS",
+            "mhz": "", "alis_mhz": "145,800"}
+    assert istemci.put(f"/api/kayit/qso/{kimlik}", json=uydu).is_success
+    kayit, = istemci.get("/api/kayit/qso").json()
+    assert kayit["id"] == kimlik and kayit["uydu_adi"] == "ISS"
+    assert kayit["yayilim"] == "SAT" and kayit["mhz"] is None and kayit["alis_mhz"] == 145.8
+
+
+@pytest.mark.parametrize("ekler", [
+    {"ortam": "bilinmiyor"}, {"ortam": "rf", "yayilim": "ECH"},
+    {"ortam": "internet", "yayilim": "SAT"}, {"ortam": "internet", "uydu_adi": "ISS"},
+    {"uydu_adi": "X" * 49}, {"grid": "KN91ABC"}, {"grid": "ZZ91UA"}, {"grid": "KN91YZ"},
+    {"grid": "KN91UA12XXab"}, {"alis_mhz": "NaN"}, {"alis_mhz": -1},
+])
+def test_qso_ayrintilari_gecersizse_deftere_yazilmaz(istemci, ekler):
+    r = istemci.post("/api/kayit/qso", json={"cagri": "TA1ABC", "mod": "FM", **ekler})
+    assert r.status_code == 400
+    assert istemci.get("/api/kayit/qso").json() == []
+
+
 def test_role_csv_ya_hep_ya_hic(istemci):
     b = {"Content-Type": "text/csv"}
     iyi = "ad;sehir;dinle;gonder;ton\nDağ;Deneme;145,600;145,000;88,5\nUHF;Deneme;439.000;431.400;\n"

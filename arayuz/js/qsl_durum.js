@@ -1,5 +1,6 @@
 import { h, api, bildir } from './ortak.js';
 import { ingilizce, t } from './dil.js';
+import { QSO_BAGLANTILARI, qsoFrekans, qsoOzet } from './qso.js';
 
 const DURUMLAR = { bekliyor: 'Bekliyor', gonderildi: 'Gönderildi', alindi: 'Alındı', istenmedi: 'İstenmedi' };
 export const qslDurumEtiketi = durum => t(DURUMLAR[durum] ?? DURUMLAR.bekliyor);
@@ -18,9 +19,14 @@ function epostaTaslagi(kayit, mesaj) {
   const metin = h('textarea', { readOnly: true, rows: 6, 'aria-label': t('E-posta taslağı') });
   const an = `${kayit.utc.slice(0, 10)} ${kayit.utc.slice(11, 19)} UTC`;
   function yaz() {
-    metin.value = dil.value === 'tr'
-      ? `Konu: QSL · ${kayit.cagri} · ${kayit.utc.slice(0, 10)}\n\nMerhaba ${kayit.cagri},\n\n${an} tarihinde ${kayit.mhz} MHz ${kayit.mod} görüşmemiz için teşekkürler. QSL kartı değişimi yapabilir miyiz?\n\n73`
-      : `Subject: QSL · ${kayit.cagri} · ${kayit.utc.slice(0, 10)}\n\nHello ${kayit.cagri},\n\nThank you for our ${kayit.mod} contact on ${kayit.mhz} MHz at ${an}. Would you like to exchange QSL cards?\n\n73`;
+    const turkce = dil.value === 'tr';
+    const kanal = kayit.ortam === 'internet'
+      ? (kayit.yayilim === 'INTERNET' ? (turkce ? 'İnternet' : 'Internet') : QSO_BAGLANTILARI[kayit.yayilim])
+      : kayit.uydu_adi;
+    const ayrinti = [kayit.mod, kanal, qsoFrekans(kayit)].filter(Boolean).join(' · ');
+    metin.value = turkce
+      ? `Konu: QSL · ${kayit.cagri} · ${kayit.utc.slice(0, 10)}\n\nMerhaba ${kayit.cagri},\n\n${an} tarihindeki görüşmemiz (${ayrinti}) için teşekkürler. QSL kartı değişimi yapabilir miyiz?\n\n73`
+      : `Subject: QSL · ${kayit.cagri} · ${kayit.utc.slice(0, 10)}\n\nHello ${kayit.cagri},\n\nThank you for our contact (${ayrinti}) at ${an}. Would you like to exchange QSL cards?\n\n73`;
   }
   dil.addEventListener('change', yaz);
   yaz();
@@ -101,6 +107,5 @@ export async function qslDurumAc(kimlik, yenile) {
       kapat.disabled = alanlar.disabled = kaydediyor = false;
     }
   });
-  const ozet = `${kayit.cagri} · ${kayit.utc.replace('T', ' ').replace('Z', '')} UTC · ${kayit.mhz} MHz · ${kayit.mod}`;
-  durum.before(h('p', { class: 'not', textContent: ozet }), form, epostaTaslagi(kayit, mesaj));
+  durum.before(h('p', { class: 'not', textContent: qsoOzet(kayit) }), form, epostaTaslagi(kayit, mesaj));
 }
