@@ -35,7 +35,7 @@ jobs:
           .venv\Scripts\python.exe -m pip install -r requirements-gelistirme.txt
           cmd /d /c paketle.bat
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $assets = @('js/qsl.js', 'js/qsl_editor.js', 'varlik/qsl/DejaVuSans.ttf', 'varlik/qsl/DejaVuSans-Bold.ttf', 'varlik/qsl/FONT-LICENSE.txt', 'varlik/qsl/QSL-MANAGER-MIT.txt')
+          $assets = @('js/qsl.js', 'js/qsl_editor.js', 'js/qsl_durum.js', 'varlik/qsl/DejaVuSans.ttf', 'varlik/qsl/DejaVuSans-Bold.ttf', 'varlik/qsl/FONT-LICENSE.txt', 'varlik/qsl/QSL-MANAGER-MIT.txt')
           foreach ($asset in $assets) {
             $source = Get-FileHash -Path "arayuz/$asset" -ErrorAction Stop
             $bundled = Get-FileHash -Path "dist/OrbitShelter/_internal/arayuz/$asset" -ErrorAction Stop

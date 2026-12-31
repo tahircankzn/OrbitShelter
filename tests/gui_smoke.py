@@ -102,7 +102,24 @@ def main():
                               f"GTK/WebKit did not download {uzanti}")
                         if uzanti == "-front.png":
                             assert sha256(indirilen.read_bytes()).hexdigest() == onizleme_hash, "Download differs from the template preview"
-                    sonuc.append("PASS GTK/WebKit QSL editor, save/reopen/reset/cancel, previews, PNG/PDF downloads, and server shutdown")
+                    js("document.querySelector('#qsl-studio header button').click()")
+                    bekle(lambda: js("!document.querySelector('#qsl-studio')"), "QSL Studio did not close after download")
+                    js("document.querySelector('.qsl-durum-ac').click()")
+                    bekle(lambda: js("document.querySelector('#qsl-durum select[name=giden]')?.value === 'bekliyor'"),
+                          "Downloading cards must leave the outgoing status pending")
+                    js("document.querySelector('#qsl-durum summary').click()")
+                    assert js("document.querySelector('#qsl-durum details textarea').value.startsWith('Subject: QSL')"), "English draft is missing"
+                    js("const dil = document.querySelector('#qsl-durum details select'); dil.value = 'tr'; dil.dispatchEvent(new Event('change'));")
+                    assert js("document.querySelector('#qsl-durum details textarea').value.startsWith('Konu: QSL')"), "Turkish draft is missing"
+                    js("const giden = document.querySelector('#qsl-durum select[name=giden]'); giden.value = 'gonderildi'; giden.dispatchEvent(new Event('change'));")
+                    js("document.querySelector('#qsl-durum input[name=gonderim_tarihi]').value = '2026-05-02'; document.querySelector('#qsl-durum form').requestSubmit()")
+                    bekle(lambda: js("document.querySelector('.qsl-durum-ac')?.textContent === 'Outgoing: SentIncoming: Pending'"),
+                          "Outgoing status did not update independently")
+                    js("const filtre = document.querySelector('.qsl-filtreler select[name=gelen]'); filtre.value = 'alindi'; filtre.dispatchEvent(new Event('change'));")
+                    bekle(lambda: js("document.querySelector('[data-p=defter] .bos')?.textContent === 'No contacts match the selected QSL statuses.'"),
+                          "Incoming status filter did not exclude the pending contact")
+                    assert defter.qsl_durumu_al(1)["gonderim_tarihi"] == "2026-05-02"
+                    sonuc.append("PASS GTK/WebKit QSL editor, PNG/PDF downloads, status tracking, drafts, filters, and server shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

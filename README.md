@@ -103,6 +103,15 @@ resim gelirken satır satır oluşur ve bitince Kayıtlar sayfasına kaydedilir.
 
 **English.** Open a contact from **Logbook → Create QSL** and confirm the callsign you used. Select **Edit template** to arrange both sides and save the layout and artwork locally. Select **Preview card** to download either PNG or the two-page PDF. Previews, exports, and QR codes are generated locally in browser and desktop mode.
 
+### QSL durum takibi
+
+- **Defter** tablosundaki QSL hücresinden giden ve gelen durumları ayrı ayrı düzenleyin. Gönderilen veya alınan karta isteğe bağlı UTC tarihi ve yerel takip notu ekleyebilirsiniz. Defterin üstündeki iki filtre birlikte çalışır. **ADIF indir** tüm defteri dışa aktarır.
+- **E-posta taslağı** bölümünde Türkçe veya İngilizce bir metin hazırlayıp panoya kopyalayabilirsiniz. Kart üretimi, dosya indirme ve taslak kopyalama sırasında durum takibi salt okunurdur.
+- Önceki bir defter ilk kez açıldığında geçişten önce yerel veri klasöründe `defter-qsl-oncesi-*.db` yedeği oluşturulur ve SQLite `integrity_check` ile doğrulanır. Giden ve gelen durumlar başlangıçta **Bekliyor** olarak görünür.
+- ADIF 3.1.4 dışa aktarımı gönderilen ve alınan kartlar için `Y`, istenmeyen giden kart için `N`, istenmeyen gelen kart için `I` kullanır. Bekleyen durumlar, girilmemiş tarihler ve yerel takip notu dosyaya eklenmez. [ADIF 3.1.4 gelen durumları](https://adif.org/314/ADIF_314.htm#Enumeration_QSL_Rcvd), [giden durumları](https://adif.org/314/ADIF_314.htm#Enumeration_QSL_Sent).
+
+**English.** Open **QSL status** in the contact row to update outgoing and incoming states, enter dates or notes, and copy a draft email. Use the two QSL filters to narrow the logbook. **Download ADIF** exports the full logbook.
+
 ## Bölümler
 
 | Dosya | İş |

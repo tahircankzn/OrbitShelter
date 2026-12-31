@@ -425,7 +425,7 @@ def olustur(klasor=VERI, cevrimici=True):
 
     @app.get("/api/defter.adi")
     def adif_indir():
-        return Response(adif(defter.liste("qso"), ayar.al()["cagri"]), media_type="text/plain",
+        return Response(adif(defter.qsl_listesi(), ayar.al()["cagri"]), media_type="text/plain",
                         headers={"Content-Disposition": "attachment; filename=defter.adi"})
 
     @app.post("/api/role-csv")
