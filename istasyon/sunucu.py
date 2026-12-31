@@ -9,9 +9,10 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from serial.tools import list_ports
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import adif_aktar, adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, sstv, telsiz, tropo, yorunge
+from . import adif_aktar, adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, sstv, telsiz, tropo, wsjtx, yorunge
 from .ayarlar import KOK, VERI, Ayarlar
 from .baglanti import BASLIK
 from .defter import MODLAR, Defter, adif
@@ -26,6 +27,7 @@ from .surum import SURUM  # noqa: E402
 
 def olustur(klasor=VERI, cevrimici=True):
     ayar, defter, tle = Ayarlar(klasor), Defter(klasor), TleDeposu(klasor)
+    wsjtx_alici = wsjtx.WsjtX(ayar, defter)
 
     def konum():
         a = ayar.al()
@@ -83,14 +85,18 @@ def olustur(klasor=VERI, cevrimici=True):
                     gemi.sec("internet")
                 except ValueError:
                     logging.warning("Gemi modu geri yüklenemedi", exc_info=True)
-        yield
-        canli_sstv.dur()
-        kapaniyor.set()
-        ses.dur()
-        aprs_alici.dur()
-        radyo.dur()
-        gemi.kapat()
-        alici.kapat()
+        await run_in_threadpool(wsjtx_alici.baslat)
+        try:
+            yield
+        finally:
+            await run_in_threadpool(wsjtx_alici.kapat)
+            canli_sstv.dur()
+            kapaniyor.set()
+            ses.dur()
+            aprs_alici.dur()
+            radyo.dur()
+            gemi.kapat()
+            alici.kapat()
 
     app = FastAPI(title="Yer istasyonu", version=SURUM, lifespan=yasam, docs_url=None, redoc_url=None)
     # başka bir sitenin DNS hilesiyle yerel sunucuya ulaşmasını engeller
@@ -134,6 +140,8 @@ def olustur(klasor=VERI, cevrimici=True):
             raise ValueError("Bilinmeyen uydu")
         if any(n not in UYDULAR for n in d.get("alarm_uydular") or []):
             raise ValueError("Bilinmeyen uydu")
+        if "wsjtx" in d:
+            return wsjtx_alici.ayar_yaz(d)
         return ayar.guncelle(d)
 
     @app.get("/api/canli")
@@ -429,6 +437,7 @@ def olustur(klasor=VERI, cevrimici=True):
                         headers={"Content-Disposition": "attachment; filename=defter.adi"})
 
     app.include_router(adif_aktar.yonlendirici(defter))
+    app.include_router(wsjtx.yonlendirici(wsjtx_alici))
 
     @app.post("/api/role-csv")
     async def role_csv(istek: Request):

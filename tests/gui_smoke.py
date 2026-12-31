@@ -1,10 +1,12 @@
 """Ubuntu GTK/WebKit smoke test, for xvfb-run; no RF hardware or Internet needed."""
 import os
 import runpy
+import socket
 import tempfile
 import time
 from hashlib import sha256
 from pathlib import Path
+from struct import pack
 from unittest.mock import patch
 
 import webview
@@ -170,7 +172,39 @@ def main():
                     uydu = kayitlar["TA5ABC"]
                     assert uydu["mhz"] is None and uydu["alis_mhz"] == 145.8 and uydu["mod"] == "FT4"
                     assert (uydu["uydu_adi"], uydu["yayilim"]) == ("ISS", "SAT"), uydu
-                    sonuc.append("PASS GTK/WebKit QSL editor, PNG/PDF, tracking, ADIF import, RF/Internet QSO forms, and server shutdown")
+
+                    js("document.querySelector('.wsjtx-ac').click()")
+                    bekle(lambda: js("document.querySelector('#wsjtx fieldset')?.disabled === false"),
+                          "WSJT-X settings did not load")
+                    assert not js("document.querySelector('#wsjtx input[name=etkin]').checked")
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as soket:
+                        soket.bind(("127.0.0.1", 0))
+                        port = soket.getsockname()[1]
+                    js(f"""
+                        const form = document.querySelector('#wsjtx form');
+                        form.elements.etkin.checked = true;
+                        form.elements.port.value = '{port}';
+                        form.requestSubmit();
+                    """)
+                    bekle(lambda: js(f"document.querySelector('#wsjtx [role=status]')?.textContent.includes('127.0.0.1:{port}')"),
+                          lambda: "WSJT-X listener did not start: " + str(js("document.querySelector('#wsjtx [role=status]')?.textContent")))
+                    adi = b"<CALL:6>TA6ABC<QSO_DATE:8>20260412<TIME_ON:4>1500<FREQ:6>14.074<MODE:3>FT8<EOR>"
+                    istemci = b"WSJT-X GTK test"
+                    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as gonderen:
+                        for tur in (2, 12):
+                            paket = pack(">4I", 0xADBCCBDA, 2, tur, len(istemci)) + istemci + pack(">I", len(adi)) + adi
+                            gonderen.sendto(paket, ("127.0.0.1", port))
+                    bekle(lambda: js("document.querySelector('#wsjtx .wsjtx-kayitlar li')?.textContent.includes('TA6ABC')"),
+                          "WSJT-X logged UDP contact did not appear in review")
+                    assert js("document.querySelectorAll('#wsjtx .wsjtx-kayitlar li').length") == 1
+                    assert len(defter.liste("qso")) == 4, "WSJT-X wrote a contact before approval"
+                    js("document.querySelector('#wsjtx .wsjtx-kayitlar .ana').click()")
+                    bekle(lambda: js("document.querySelector('#wsjtx .wsjtx-mesaj')?.textContent === 'TA6ABC logged'"),
+                          "Approved WSJT-X contact did not report success")
+                    assert any(q["cagri"] == "TA6ABC" and q["mod"] == "FT8" for q in defter.liste("qso"))
+                    js("document.querySelector('#wsjtx header button').click()")
+                    bekle(lambda: js("!document.querySelector('#wsjtx')"), "WSJT-X dialog did not close")
+                    sonuc.append("PASS GTK/WebKit QSL, ADIF import, RF/Internet QSO forms, passive WSJT-X review, and server shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

@@ -52,6 +52,7 @@ VARSAYILAN = {
     "gemi_mod": "kapali",   # kapali | internet: program açılınca gemi verisi
     "ais_anahtar": "",      # aisstream.io ücretsiz API anahtarı (kullanıcının kendi hesabı)
     "qsl_profil": {},       # isteğe bağlı ve çağrı işaretine bağlı kart bilgileri
+    "wsjtx": {"etkin": False, "port": 2237},
 }
 
 CAGRI_RE = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,4}[A-Z](/[A-Z0-9]{1,4})?$")
@@ -97,6 +98,17 @@ def _sayi(ad, d, alt, ust):
     return d
 
 
+def _wsjtx_dogrula(d):
+    if not isinstance(d, dict) or set(d) - {"etkin", "port"}:
+        raise ValueError("WSJT-X ayarı geçersiz.")
+    ayar = {**VARSAYILAN["wsjtx"], **d}
+    if type(ayar["etkin"]) is not bool:
+        raise ValueError("WSJT-X ayarı geçersiz.")
+    if type(ayar["port"]) is not int or not 1 <= ayar["port"] <= 65535:
+        raise ValueError("WSJT-X UDP portu 1 ile 65535 arasında bir tam sayı olmalı.")
+    return ayar
+
+
 def dogrula(a):
     a["cagri"] = str(a["cagri"]).strip().upper()
     if a["cagri"] and not CAGRI_RE.match(a["cagri"]):
@@ -129,6 +141,7 @@ def dogrula(a):
     a["alarm_uydular"] = [int(n) for n in a["alarm_uydular"]]
     a["takip"] = int(a["takip"])
     a["qsl_profil"] = qsl_profil_dogrula(a["qsl_profil"])
+    a["wsjtx"] = _wsjtx_dogrula(a["wsjtx"])
     return a
 
 
