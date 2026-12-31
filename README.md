@@ -112,6 +112,15 @@ resim gelirken satır satır oluşur ve bitince Kayıtlar sayfasına kaydedilir.
 
 **English.** Open **QSL status** in the contact row to update outgoing and incoming states, enter dates or notes, and copy a draft email. Use the two QSL filters to narrow the logbook. **Download ADIF** exports the full logbook.
 
+### ADIF içe aktarma
+
+- **Defter → ADIF içe aktar** ile ASCII veya UTF-8 kodlu bir `.adi` / `.adif` dosyası açın. Dosya başına sınır 5 MiB ve 10.000 kayıttır. Önizleme geçerli, geçersiz, yinelenen ve çakışan kayıtları nedenleriyle gösterir. Geçerli kayıtları tek tek veya topluca seçip **Aktar** ile kaydedin.
+- Defter ve dosya içinde aynı çağrı ile UTC dakikasındaki kayıtlar karşılaştırılır. Aktarılabilen alanları aynı olan kayıt yinelenen sayılır. Alanlar farklıysa çakışma gösterilir. Aktarım mevcut kayıtları düzenlemez ve aynı dosya yeniden aktarıldığında eklenen kayıtlar çoğalmaz.
+- Her yeni aktarım öncesinde veri klasörüne bir `defter-adif-oncesi-*.db` yedeği alınır ve doğrulanır. Seçilen yeni kayıtlar tek işlemde eklenir. Yedek ve ekleme çevrimdışı çalışır.
+- Mevcut defter için `CALL`, `QSO_DATE`, `TIME_ON`, gerçek `FREQ` (MHz) ve desteklenen `MODE` gerekir. Yalnız `BAND` içeren kayıtlardan frekans tahmin edilmez. `TIME_ON` yalnız saat ve dakika içeriyorsa saniye `00` olarak kaydedilir. RST, ad, QTH, açıklama ve uyumlu QSL durumları/tarihleri alınır. Tam aktarılamayan alanlar önizlemede listelenir. [ADI dosya biçimi](https://adif.org/314/ADIF_314.htm#ADI_File_Format)
+
+**English.** In **Logbook → Import ADIF**, choose an ADI file and review the valid, invalid, duplicate and conflicting entries. Select the valid entries you want to add. The offline import verifies a local SQLite backup before adding records.
+
 ## Bölümler
 
 | Dosya | İş |

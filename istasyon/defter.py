@@ -144,26 +144,28 @@ class Defter:
             tablolar = {s[0] for s in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             qsl_gecisi = "qsl_details" not in tablolar
             if qsl_gecisi and tablolar:
-                self._qsl_gecis_yedegi()
+                self._yedekle("qsl-oncesi")
             for sorgu in SEMA:
                 db.execute(sorgu)
             if qsl_gecisi:
                 for sorgu in QSL_SEMA:
                     db.execute(sorgu)
 
-    def _qsl_gecis_yedegi(self):
-        """Yazma kilidi tutulurken ayrı bir okuma bağlantısıyla geçiş öncesini kopyala."""
+    def _yedekle(self, neden):
+        """Yazma kilidi tutulurken ayrı bir bağlantıyla son kaydedilmiş defteri kopyala."""
         damga = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-        with NamedTemporaryFile(dir=Path(self.yol).parent, prefix=f".defter-qsl-oncesi-{damga}-",
+        with NamedTemporaryFile(dir=Path(self.yol).parent, prefix=f".defter-{neden}-{damga}-",
                                 suffix=".tmp", delete=False) as dosya:
             gecici = Path(dosya.name)
+        yedek_yolu = gecici.with_name(gecici.stem[1:] + ".db")
         try:
             with self._db() as kaynak, closing(sqlite3.connect(gecici)) as yedek:
                 kaynak.backup(yedek)
                 yedek.execute("PRAGMA journal_mode=DELETE")
                 if yedek.execute("PRAGMA integrity_check").fetchall() != [("ok",)]:
-                    raise RuntimeError("QSL geçişi için defter yedeği doğrulanamadı")
-            os.replace(gecici, gecici.with_name(gecici.stem[1:] + ".db"))
+                    raise RuntimeError("Defter yedeği doğrulanamadı")
+            os.replace(gecici, yedek_yolu)
+            return yedek_yolu.name
         finally:
             gecici.unlink(missing_ok=True)
 
@@ -189,14 +191,18 @@ class Defter:
 
     def qsl_listesi(self, giden=None, gelen=None):
         with self._db() as db:
-            return [dict(k) for k in db.execute("""
-                SELECT q.*, COALESCE(d.giden, 'bekliyor') AS qsl_giden, COALESCE(d.gelen, 'bekliyor') AS qsl_gelen,
-                       d.gonderim_tarihi, d.alim_tarihi
-                FROM qso AS q LEFT JOIN qsl_details AS d ON d.qso_id = q.id
-                WHERE (:giden IS NULL OR COALESCE(d.giden, 'bekliyor') = :giden)
-                  AND (:gelen IS NULL OR COALESCE(d.gelen, 'bekliyor') = :gelen)
-                ORDER BY q.utc DESC, q.id DESC
-            """, {"giden": giden, "gelen": gelen})]
+            return [dict(k) for k in self._qsl_kayitlari(db, giden, gelen)]
+
+    @staticmethod
+    def _qsl_kayitlari(db, giden=None, gelen=None):
+        return db.execute("""
+            SELECT q.*, COALESCE(d.giden, 'bekliyor') AS qsl_giden, COALESCE(d.gelen, 'bekliyor') AS qsl_gelen,
+                   d.gonderim_tarihi, d.alim_tarihi
+            FROM qso AS q LEFT JOIN qsl_details AS d ON d.qso_id = q.id
+            WHERE (:giden IS NULL OR COALESCE(d.giden, 'bekliyor') = :giden)
+              AND (:gelen IS NULL OR COALESCE(d.gelen, 'bekliyor') = :gelen)
+            ORDER BY q.utc DESC, q.id DESC
+        """, {"giden": giden, "gelen": gelen})
 
     def qsl_durumu_al(self, kimlik):
         with self._db() as db:
@@ -226,8 +232,12 @@ class Defter:
         """Hepsi geçerliyse hepsini ekler; biri bozuksa hiçbirini eklemez."""
         temiz = [self.TABLO[tablo][0](d) for d in kayitlar]
         with self._db() as db:
-            return [db.execute(f"INSERT INTO {tablo}({','.join(k)}) VALUES({','.join('?' * len(k))})",
-                               list(k.values())).lastrowid for k in temiz]
+            return [self._ekle(db, tablo, k) for k in temiz]
+
+    @staticmethod
+    def _ekle(db, tablo, kayit):
+        return db.execute(f"INSERT INTO {tablo}({','.join(kayit)}) VALUES({','.join('?' * len(kayit))})",
+                          list(kayit.values())).lastrowid
 
     def degistir(self, tablo, kimlik, d):
         k = self.TABLO[tablo][0](d)

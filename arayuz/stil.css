@@ -190,6 +190,17 @@ dialog .kotu { background: #8c2626; border-color: #b33; }
 /* QSL Studio */
 #qsl-studio { width: min(1000px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
 #qsl-durum { width: min(560px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
+#adif-aktar { width: min(1060px, calc(100% - 28px)); min-width: 0; max-height: calc(100% - 28px); overflow: auto; }
+#adif-aktar .adif-dosya, #adif-aktar .adif-sonuc > .dugmeler { align-items: end; margin-top: 12px; }
+#adif-aktar .tablo:not([hidden]) { display: block; max-height: min(48vh, 440px); overflow: auto; }
+#adif-aktar th { position: sticky; top: 0; z-index: 1; background: var(--z2); }
+#adif-aktar button:disabled { opacity: .5; cursor: default; }
+#adif-aktar footer { margin-top: 12px; }
+#adif-aktar footer .ana { margin-inline-start: auto; }
+#adif-aktar td.adif-ayrinti { min-width: 145px; max-width: 300px; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.adif-ayrinti small { display: block; color: var(--yazi2); }
+.adif-ayrinti summary { cursor: pointer; margin-top: 4px; }
+.adif-ayrinti p { margin: 4px 0; white-space: pre-wrap; }
 .qsl-baslik { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .qsl-ac { margin-right: 5px; }
 .qsl-filtreler { display: flex; flex-wrap: wrap; gap: 6px 10px; }

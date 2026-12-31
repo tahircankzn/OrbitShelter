@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from serial.tools import list_ports
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, sstv, telsiz, tropo, yorunge
+from . import adif_aktar, adsb, ais, aprs, bandplan, canlisstv, havalimani, otokanal, qsl, sstv, telsiz, tropo, yorunge
 from .ayarlar import KOK, VERI, Ayarlar
 from .baglanti import BASLIK
 from .defter import MODLAR, Defter, adif
@@ -427,6 +427,8 @@ def olustur(klasor=VERI, cevrimici=True):
     def adif_indir():
         return Response(adif(defter.qsl_listesi(), ayar.al()["cagri"]), media_type="text/plain",
                         headers={"Content-Disposition": "attachment; filename=defter.adi"})
+
+    app.include_router(adif_aktar.yonlendirici(defter))
 
     @app.post("/api/role-csv")
     async def role_csv(istek: Request):
