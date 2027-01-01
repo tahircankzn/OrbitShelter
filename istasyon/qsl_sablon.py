@@ -150,10 +150,14 @@ def _alan_metinleri(qso, cagri, profil, dil):
     return metinler
 
 
-def kartlar(qso, cagri, profil, dil, on=None, arka=None, yerlesim=None):
+def kart_boyutu(on, arka):
     if on is not None and arka is not None and on.size != arka.size:
         raise ValueError("QSL ön ve arka görsellerinin boyutları eşit olmalı")
-    boyut = on.size if on is not None else arka.size if arka is not None else BOYUT
+    return on.size if on is not None else arka.size if arka is not None else BOYUT
+
+
+def kartlar(qso, cagri, profil, dil, on=None, arka=None, yerlesim=None):
+    boyut = kart_boyutu(on, arka)
     on = on if on is not None else _zemin(boyut, True)
     arka = arka if arka is not None else _zemin(boyut, False)
     cizimler = {"on": ImageDraw.Draw(on), "arka": ImageDraw.Draw(arka)}

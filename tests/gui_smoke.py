@@ -1,4 +1,5 @@
 """Ubuntu GTK/WebKit smoke test, for xvfb-run; no RF hardware or Internet needed."""
+import json
 import os
 import runpy
 import socket
@@ -98,6 +99,34 @@ def main():
                           lambda: "Template editor did not render: " + str(js("document.querySelector('.qsl-editor-durum')?.textContent")))
                     js(f"const a = document.querySelector('{sayilar}'); a.value = '12'; a.dispatchEvent(new Event('change'));")
                     bekle(lambda: js(f"document.querySelector('{kaydet}')?.disabled === false"), "Edited template is invalid")
+                    js("document.querySelector('.qsl-sablon-disa').click()")
+                    sablon_dosyasi = indirilenler / "OrbitShelter-QSL-Sablonu.json"
+                    bekle(lambda: sablon_dosyasi.exists() and sablon_dosyasi.read_bytes().endswith(b"}"),
+                          "GTK/WebKit did not download the template JSON")
+                    disari = sablon_dosyasi.read_text(encoding="utf-8")
+                    sablon = json.loads(disari)
+                    assert sablon["bicim"] == "orbit-qsl-template-1" and sablon["sablon"]["yerlesim"]["alanlar"]["on_cagri"]["x"] == .12
+                    js("document.querySelector('.qsl-editor footer button:last-child').click()")
+                    bekle(lambda: js("!document.querySelector('.qsl-sablon-ice').disabled"), "Default template preview is not ready")
+
+                    def sablon_yukle(icerik):
+                        js(f"""
+                            const secim = new DataTransfer();
+                            secim.items.add(new File([{json.dumps(icerik)}], 'test-template.json', {{ type: 'application/json' }}));
+                            const girdi = document.querySelector('.qsl-editor input[type=file]');
+                            girdi.files = secim.files;
+                            girdi.dispatchEvent(new Event('change'));
+                        """)
+
+                    sablon_yukle('{"bicim":"invalid"}')
+                    bekle(lambda: js("document.querySelector('.qsl-editor-durum')?.classList.contains('uyar')"),
+                          "Invalid template did not show an error")
+                    assert js(f"document.querySelector('{sayilar}').value === '8'"), "Invalid import replaced the draft"
+                    sablon_yukle(disari)
+                    bekle(lambda: js("document.querySelector('.qsl-editor-durum')?.textContent.startsWith('Template loaded into the draft')"),
+                          "Imported layout did not render")
+                    assert js(f"document.querySelector('{sayilar}').value === '12'"), "Imported position differs from exported draft"
+                    assert not (Path(data) / "qsl-sablon.json").exists(), "Import saved the active template before confirmation"
                     js(f"fetch(document.querySelector('{sahne}').src).then(r => r.arrayBuffer()).then(b => crypto.subtle.digest('SHA-256', b)).then(h => window.qslHash = [...new Uint8Array(h)].map(n => n.toString(16).padStart(2, '0')).join('')); void 0;")
                     bekle(lambda: js("!!window.qslHash"), "Could not read QSL preview bytes")
                     onizleme_hash = js("window.qslHash")
@@ -223,7 +252,7 @@ def main():
                     assert any(q["cagri"] == "TA6ABC" and q["mod"] == "FT8" for q in defter.liste("qso"))
                     js("document.querySelector('#wsjtx header button').click()")
                     bekle(lambda: js("!document.querySelector('#wsjtx')"), "WSJT-X dialog did not close")
-                    sonuc.append("PASS GTK/WebKit QSL cards and services, ADIF import, RF/Internet QSO forms, WSJT-X review, and server shutdown")
+                    sonuc.append("PASS GTK/WebKit QSL cards, template transfers and services, ADIF import, QSO forms, WSJT-X review, and shutdown")
                 except Exception as exc:
                     sonuc.append(exc)
                 finally:

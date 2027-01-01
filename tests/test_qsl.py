@@ -385,3 +385,122 @@ def test_yarida_kalan_sablon_yazimi_eski_dosyayi_korur(istemci, kart, tmp_path, 
     monkeypatch.setattr(qsl_sakla.os, "replace", yazma_hatasi)
     assert istemci.put(hedef, json={**istek, "yerlesim": {}, "sablon_surum": surum}).status_code == 400
     assert dosya.read_bytes() == once and not list(tmp_path.glob(".qsl-*"))
+
+
+SABLON_AKTAR = "/api/qsl/sablon"
+
+
+def test_sablon_dosyasi_duzeni_ve_gorselleri_baska_deftere_tasir(istemci, kart, tmp_path):
+    yol, istek = kart
+    v = istemci.get(SABLON_AKTAR).json()["varsayilan"]
+    istek |= {"profil": {"ad": "Yalnız yerel profil", "qr_url": "https://orbit.example/yerel-adres"}}
+    sablon = {
+        "yerlesim": {
+            "alanlar": {
+                "on_cagri": {**v["alanlar"]["on_cagri"], "x": .11, "renk": "#ff8800", "hiza": "orta"},
+                "arka_cagrilar": {**v["alanlar"]["arka_cagrilar"], "gorunur": False},
+            },
+            "qr": {**v["qr"], "x": .63, "y": .50},
+        },
+        "on": _base64(_gorsel(renk="navy")),
+        "arka": _base64(_gorsel(renk="orange", bicim="JPEG")),
+    }
+    beklenen = istemci.post(yol, json={**istek, **sablon})
+    assert beklenen.is_success, beklenen.text[:160]
+    qso_once = istemci.get("/api/kayit/qso").json()
+    qsl_once = istemci.get(yol + "/durum").json()
+    aktarilan = istemci.post(SABLON_AKTAR + "/disa-aktar", json=sablon)
+    assert aktarilan.is_success
+    assert aktarilan.headers["Cache-Control"] == "no-store"
+    assert aktarilan.json() == {"bicim": "orbit-qsl-template-1", "sablon": sablon}
+    for ozel in (OPERATOR, QSO["cagri"], istek["profil"]["qr_url"]):
+        assert ozel not in aktarilan.text
+    assert not (tmp_path / "qsl-sablon.json").exists()
+    assert istemci.get("/api/kayit/qso").json() == qso_once
+    assert istemci.get(yol + "/durum").json() == qsl_once
+
+    hedef = tmp_path / "hedef"
+    with TestClient(olustur(hedef, cevrimici=False)) as diger:
+        # İçe aktarma dosyadan okunur; profil veya görüşme olmadan da doğrulanabilir.
+        taslak = diger.post(SABLON_AKTAR + "/ice-aktar", content=aktarilan.content,
+                            headers={"Content-Type": "application/json"})
+        assert taslak.is_success and taslak.json() == sablon
+        assert taslak.headers["Cache-Control"] == "no-store"
+        assert not (hedef / "qsl-sablon.json").exists()
+        assert diger.put("/api/ayar", json={"cagri": OPERATOR}).is_success
+        kimlik = diger.post("/api/kayit/qso", json=QSO).json()["id"]
+        hedef_yol = f"/api/qsl/{kimlik}"
+        istek["kayit"] = diger.get(hedef_yol).json()["kayit"]
+        assert diger.put(hedef_yol + "/sablon", json={**istek, **taslak.json(), "sablon_surum": None}).is_success
+        kayit = diger.get(SABLON_AKTAR).json()["sablon"]
+        assert kayit == sablon
+        gercek = diger.post(hedef_yol, json={**istek, **kayit})
+        assert gercek.is_success
+        assert {k: gercek.json()[k] for k in ("on", "arka")} == {k: beklenen.json()[k] for k in ("on", "arka")}
+
+
+def test_sablon_ice_aktarma_kayitli_sablonu_kendiliginden_degistirmez(istemci, kart, tmp_path):
+    yol, istek = kart
+    yaz = yol + "/sablon"
+    onceki = istemci.put(yaz, json={**istek, "yerlesim": {}, "sablon_surum": None}).json()["surum"]
+    once = (tmp_path / "qsl-sablon.json").read_bytes()
+    veri = {"yerlesim": {}, "arka": _base64(_gorsel(renk="blue"))}
+    dosya = istemci.post(SABLON_AKTAR + "/disa-aktar", json=veri).json()
+    taslak = istemci.post(SABLON_AKTAR + "/ice-aktar", json=dosya).json()
+    assert taslak["arka"] == veri["arka"]
+    assert (tmp_path / "qsl-sablon.json").read_bytes() == once
+    assert istemci.get(SABLON_AKTAR).json()["surum"] == onceki
+
+    # Taslak açıkken başka bir pencerenin kaydettiği şablon korunur.
+    yeni = istemci.put(yaz, json={**istek, "yerlesim": {}, "sablon_surum": onceki}).json()["surum"]
+    assert istemci.put(yaz, json={**istek, **taslak, "sablon_surum": onceki}).status_code == 409
+    assert istemci.get(SABLON_AKTAR).json()["surum"] == yeni
+
+
+@pytest.mark.parametrize("bozukluk", [
+    "surum", "ayristirma", "yerel_kayit", "profil", "yol_alani", "base64", "gorsel_bicimi", "piksel",
+    "eslesmeyen_boyut", "qr_cakismasi", "bilinmeyen_alan",
+])
+def test_gecersiz_sablon_dosyasi_reddedilir(istemci, tmp_path, bozukluk):
+    v = istemci.get(SABLON_AKTAR).json()["varsayilan"]
+    sablon = {"yerlesim": {}}
+    dosya = {"bicim": "orbit-qsl-template-1", "sablon": sablon}
+    if bozukluk == "surum":
+        dosya["bicim"] = "orbit-qsl-template-2"
+    elif bozukluk == "yerel_kayit":
+        dosya.update(bicim="orbit-qsl-1", surum="0" * 32)
+    elif bozukluk == "profil":
+        dosya["profil"] = {"ad": "Özel"}
+    elif bozukluk == "yol_alani":
+        sablon["on_yol"] = str(tmp_path / "private.png")
+    elif bozukluk == "base64":
+        sablon["on"] = "data:image/png;base64,%%%/"
+    elif bozukluk == "gorsel_bicimi":
+        sablon["on"] = _base64(_gorsel(bicim="GIF"))
+    elif bozukluk == "piksel":
+        sablon["on"] = _base64(_gorsel((1700, 1500)))
+    elif bozukluk == "eslesmeyen_boyut":
+        sablon.update(on=_base64(_gorsel()), arka=_base64(_gorsel((641, 400))))
+    elif bozukluk == "qr_cakismasi":
+        sablon["yerlesim"] = {"qr": {**v["qr"], "x": .10, "y": .30}}
+    elif bozukluk == "bilinmeyen_alan":
+        sablon["yerlesim"] = {"alanlar": {"bilinmeyen": v["alanlar"]["on_cagri"]}}
+    govde = b'{"sablon": ' if bozukluk == "ayristirma" else json.dumps(dosya).encode()
+    r = istemci.post(SABLON_AKTAR + "/ice-aktar", content=govde, headers={"Content-Type": "application/json"})
+    assert r.status_code == 400 and isinstance(r.json()["detail"], str)
+    assert not (tmp_path / "qsl-sablon.json").exists()
+
+
+@pytest.mark.parametrize("yol", ["ice-aktar", "disa-aktar"])
+def test_sablon_dosyasi_istek_siniri_ve_json_turu(istemci, monkeypatch, yol):
+    hedef = f"{SABLON_AKTAR}/{yol}"
+    monkeypatch.setattr(qsl, "ISTEK_BAYT", 16)
+    assert istemci.post(hedef, content=b"{}", headers={"Content-Type": "text/plain"}).status_code == 415
+    r = istemci.post(hedef, content=iter([b" " * 10, b" " * 7]), headers={"Content-Type": "application/json"})
+    assert r.status_code == 413
+    assert r.json()["detail"] == "QSL şablon dosyası çok büyük"
+
+
+def test_gecersiz_taslak_disa_aktarilmaz(istemci):
+    r = istemci.post(SABLON_AKTAR + "/disa-aktar", json={"yerlesim": {}, "on": _base64(b"bozuk PNG")})
+    assert r.status_code == 400 and "PNG veya JPEG" in r.json()["detail"]

@@ -26,12 +26,20 @@ function kartAdresi(metin, type) {
   return URL.createObjectURL(new Blob([baytlar], { type }));
 }
 
+async function sablonIceAktar(dosya) {
+  const cevap = await fetch('/api/qsl/sablon/ice-aktar',
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: dosya });
+  const veri = await cevap.json().catch(() => ({}));
+  if (!cevap.ok) throw new Error(t(typeof veri.detail === 'string' ? veri.detail : 'QSL şablon dosyası okunamadı'));
+  return veri;
+}
+
 export async function qslAc(kimlik, ayarlariAc) {
   const d = h('dialog', { id: 'qsl-studio', 'aria-labelledby': 'qsl-baslik' });
   let editor;
   const kapat = h('button', { class: 'dg', type: 'button', onclick: () => {
     if (!editor) d.close();
-    else if (!editor.kaydediyor) editorKapat();
+    else if (!editor.calisiyor) editorKapat();
   } }, 'Kapat');
   const icerik = h('section');
   const durum = h('p', { class: 'not', role: 'status' }, 'QSL kaydı açılıyor…');
@@ -58,7 +66,7 @@ export async function qslAc(kimlik, ayarlariAc) {
   d.addEventListener('cancel', e => {
     if (!editor) return;
     e.preventDefault();
-    if (!editor.kaydediyor) editorKapat();
+    if (!editor.calisiyor) editorKapat();
   });
   d.addEventListener('close', () => { editor?.bitir(); ciktiyiTemizle(); d.remove(); }, { once: true });
   d.append(h('header', { class: 'qsl-baslik' }, h('h2', { id: 'qsl-baslik' }, 'QSL Studio'), kapat), icerik, durum, cikti);
@@ -157,6 +165,9 @@ export async function qslAc(kimlik, ayarlariAc) {
       const taslak = await sablonAl();
       if (!d.open) return;
       editor = qslEditor({ varsayilan: sablonBilgisi.varsayilan, sablon: taslak, kapat: editorKapat,
+        dosyaSiniri: sablonBilgisi.dosya_siniri,
+        iceAktar: sablonIceAktar,
+        disaAktar: s => api('qsl/sablon/disa-aktar', 'POST', s),
         qrAdresiVar: !!profilAl().qr_url.trim(),
         pngAdresi: veri => kartAdresi(veri, 'image/png'),
         onizle: (s, yuz) => api(`qsl/${kimlik}`, 'POST', { ...kartIstegi(s), onizleme_yuzu: yuz }),

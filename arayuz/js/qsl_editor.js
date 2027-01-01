@@ -6,10 +6,10 @@ const yuzAlani = k => k === 'qr' ? 'arka' : k.split('_', 1)[0];
 const oran = n => Math.round(n * 10000) / 10000;
 const sinirla = (n, ust) => oran(Math.min(Math.max(n, 0), ust));
 
-export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kapat, pngAdresi }) {
+export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kapat, pngAdresi, dosyaSiniri, iceAktar, disaAktar }) {
   let taslak = structuredClone({ ...sablon, yerlesim: sablon.yerlesim ?? { alanlar: {}, qr: null } });
   let yuz = 'on', secili = 'on_cagri', surukleme = null;
-  let zaman, istek = 0, resimAdresi = '', kaydediyor = false;
+  let zaman, istek = 0, resimAdresi = '', calisiyor = false, onizleniyor = false, onizlemeHazir = false;
   const adlar = { ...varsayilan.etiketler, qr: 'QR kodu' };
   const alan = k => k === 'qr' ? taslak.yerlesim.qr ?? varsayilan.qr : taslak.yerlesim.alanlar[k] ?? varsayilan.alanlar[k];
 
@@ -41,6 +41,10 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
   const kaydetDugmesi = h('button', { type: 'button', class: 'dg ana', disabled: true }, 'Şablonu kaydet');
   const iptal = h('button', { type: 'button', class: 'dg', onclick: kapat }, 'İptal');
   const sifirla = h('button', { type: 'button', class: 'dg' }, 'Varsayılan şablon');
+  const dosya = h('input', { type: 'file', accept: '.json,application/json', hidden: true });
+  const ice = h('button', { type: 'button', class: 'dg qsl-sablon-ice', onclick: () => dosya.click() }, 'Şablonu içe aktar');
+  const disa = h('button', { type: 'button', class: 'dg qsl-sablon-disa' }, 'Şablonu dışa aktar');
+  const indir = h('a', { download: 'OrbitShelter-QSL-Sablonu.json', hidden: true });
   const sekmeler = Object.entries(YUZLER).map(([k, etiket]) =>
     h('button', { type: 'button', 'data-qsl-yuz': k, onclick: () => yuzuGoster(k) }, etiket));
   const kok = h('section', { class: 'qsl-editor' },
@@ -48,7 +52,14 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
       h('section', { class: 'parcali', role: 'group', 'aria-label': t('Kart yüzü') }, sekmeler)),
     h('section', { class: 'qsl-editor-govde' }, sahne, ayarlar),
     h('p', { class: 'not' }, 'Alanları kartta sürükleyin veya konumu ok tuşlarıyla değiştirin.'),
+    h('section', { class: 'dugmeler' }, ice, disa, dosya, indir),
     durum, h('footer', { class: 'dugmeler' }, kaydetDugmesi, iptal, sifirla));
+
+  function dugmeleriGuncelle() {
+    kaydetDugmesi.disabled = disa.disabled = calisiyor || !onizlemeHazir;
+    ice.disabled = calisiyor || onizleniyor;
+    ayarlar.disabled = sifirla.disabled = iptal.disabled = calisiyor;
+  }
 
   function resmiKaldir() {
     resim.removeAttribute('src');
@@ -57,22 +68,34 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
   }
   resim.addEventListener('load', () => sahne.style.setProperty('--qsl-oran', resim.naturalWidth / resim.naturalHeight));
 
+  function resmiGoster(veri) {
+    const adres = pngAdresi(veri);
+    resmiKaldir();
+    resimAdresi = adres;
+    resim.src = adres;
+  }
+
   function onizlemeyiYenile() {
     clearTimeout(zaman);
     const numara = ++istek, gosterilen = yuz;
-    kaydetDugmesi.disabled = true;
+    onizlemeHazir = false;
+    onizleniyor = true;
+    dugmeleriGuncelle();
     mesaj('QSL kartı hazırlanıyor…');
     zaman = setTimeout(async () => {
       try {
         const veri = await onizle(taslak, gosterilen);
         if (numara !== istek) return;
-        resmiKaldir();
-        resimAdresi = pngAdresi(veri[gosterilen]);
-        resim.src = resimAdresi;
-        kaydetDugmesi.disabled = false;
+        resmiGoster(veri[gosterilen]);
+        onizlemeHazir = true;
         mesaj('QSL kartı hazır');
       } catch (e) {
         if (numara === istek) mesaj(e.message, true);
+      } finally {
+        if (numara === istek) {
+          onizleniyor = false;
+          dugmeleriGuncelle();
+        }
       }
     }, 130);
   }
@@ -112,7 +135,7 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
   function kutuOlustur(k) {
     const kutu = h('button', { type: 'button', class: 'qsl-alan', 'data-qsl-alan': k, 'aria-label': t(adlar[k]), title: adlar[k] }, h('span', {}, adlar[k]));
     kutu.addEventListener('pointerdown', e => {
-      if (kaydediyor || e.button !== 0 || surukleme) return;
+      if (calisiyor || e.button !== 0 || surukleme) return;
       const a = alan(k);
       const olcu = sahne.getBoundingClientRect();
       surukleme = { x: a.x, y: a.y, istemciX: e.clientX, istemciY: e.clientY, olcu, id: e.pointerId };
@@ -128,7 +151,9 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
       if (!s.degisti) {
         clearTimeout(zaman);
         istek++;
-        kaydetDugmesi.disabled = true;
+        onizlemeHazir = false;
+        onizleniyor = true;
+        dugmeleriGuncelle();
       }
       s.degisti = true;
       degistir(k, { x, y });
@@ -143,7 +168,7 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
     kutu.addEventListener('click', () => sec(k));
     kutu.addEventListener('keydown', e => {
       const yon = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (!yon || kaydediyor) return;
+      if (!yon || calisiyor) return;
       e.preventDefault();
       const [dx, dy] = yon;
       const a = alan(k), adim = e.shiftKey ? .02 : .005;
@@ -154,7 +179,7 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
   }
 
   function yuzuGoster(k) {
-    if (kaydediyor || surukleme) return;
+    if (calisiyor || surukleme) return;
     yuz = k;
     for (const dugme of sekmeler) {
       const aktif = dugme.dataset.qslYuz === k;
@@ -185,19 +210,54 @@ export function qslEditor({ varsayilan, sablon, qrAdresiVar, onizle, kaydet, kap
     sec(secili);
     onizlemeyiYenile();
   });
-  kaydetDugmesi.addEventListener('click', async () => {
-    kaydediyor = true;
-    ayarlar.disabled = kaydetDugmesi.disabled = sifirla.disabled = iptal.disabled = true;
-    mesaj('QSL şablonu kaydediliyor…');
+  async function isle(bilgi, yap) {
+    if (calisiyor || surukleme) return;
+    calisiyor = true;
+    dugmeleriGuncelle();
+    mesaj(bilgi);
     try {
-      await kaydet(taslak);
+      await yap();
     } catch (e) {
       mesaj(e.message, true);
     } finally {
-      kaydediyor = false;
-      ayarlar.disabled = kaydetDugmesi.disabled = sifirla.disabled = iptal.disabled = false;
+      calisiyor = false;
+      dugmeleriGuncelle();
     }
+  }
+
+  dosya.addEventListener('change', () => {
+    const secilen = dosya.files[0];
+    dosya.value = '';
+    if (!secilen || onizleniyor) return;
+    isle('QSL şablon dosyası okunuyor…', async () => {
+      if (secilen.size > dosyaSiniri) throw new Error(t('QSL şablon dosyası çok büyük'));
+      const yeni = await iceAktar(secilen);
+      const veri = await onizle(yeni, yuz);
+      resmiGoster(veri[yuz]);
+      taslak = yeni;
+      sec(secili);
+      onizlemeHazir = true;
+      mesaj('Şablon taslağa alındı. Uygulamak için Şablonu kaydet’i seçin.');
+    });
   });
+  function indirmeTemizle() {
+    if (indir.hasAttribute('href')) URL.revokeObjectURL(indir.href);
+    indir.removeAttribute('href');
+  }
+  disa.addEventListener('click', () => isle('QSL şablon dosyası hazırlanıyor…', async () => {
+    const veri = await disaAktar(taslak);
+    indirmeTemizle();
+    indir.href = URL.createObjectURL(new Blob([JSON.stringify(veri)], { type: 'application/json' }));
+    indir.click();
+    mesaj('QSL şablon dosyası hazır');
+  }));
+  kaydetDugmesi.addEventListener('click', () => isle('QSL şablonu kaydediliyor…', () => kaydet(taslak)));
   yuzuGoster(yuz);
-  return { kok, get kaydediyor() { return kaydediyor; }, bitir() { istek++; clearTimeout(zaman); resmiKaldir(); kok.remove(); } };
+  return { kok, get calisiyor() { return calisiyor; }, bitir() {
+    istek++;
+    clearTimeout(zaman);
+    resmiKaldir();
+    indirmeTemizle();
+    kok.remove();
+  } };
 }

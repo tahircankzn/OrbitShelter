@@ -12,11 +12,13 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .ayarlar import qsl_profil_dogrula
 from .defter import QSO_EK_ALANLARI, QslDurumDegisti
-from .qsl_sablon import gorsel_ac, kartlar, pdf, png
+from .qsl_sablon import gorsel_ac, kart_boyutu, kartlar, pdf, png
 from .qsl_sakla import ISTEK_BAYT, Gorsel, Sablon, SablonDegisti, SablonDeposu, Surum
-from .qsl_yerlesim import Yerlesim, varsayilanlar
+from .qsl_yerlesim import Yerlesim, duzeni_ac, varsayilanlar
 
 ONBELLEK_YOK = {"Cache-Control": "no-store"}
+SABLON_BICIMI = "orbit-qsl-template-1"
+SABLON_DOSYA_HATASI = "QSL şablon dosyası geçersiz veya biçim sürümü desteklenmiyor"
 Giden = Literal["bekliyor", "gonderildi", "istenmedi"]
 Gelen = Literal["bekliyor", "alindi", "istenmedi"]
 
@@ -37,6 +39,13 @@ class KartIstegi(BaseModel):
 class SablonIstegi(KartIstegi):
     yerlesim: Yerlesim
     sablon_surum: Surum | None
+
+
+class SablonDosyasi(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    bicim: Literal["orbit-qsl-template-1"]
+    sablon: Sablon
 
 
 class DurumIstegi(BaseModel):
@@ -79,6 +88,20 @@ def _gorsel(kodlu):
     return gorsel_ac(ham)
 
 
+def _json_dogrula(model, ham, mesaj):
+    try:
+        return model.model_validate_json(ham)
+    except ValidationError as exc:
+        if any("yerlesim" in hata["loc"] for hata in exc.errors(include_input=False, include_context=False)):
+            mesaj = "QSL şablon alanları geçersiz veya kart sınırlarının dışında"
+        raise HTTPException(400, mesaj) from None
+
+
+def _tasinabilir_dogrula(sablon):
+    duzeni_ac(sablon.yerlesim)
+    kart_boyutu(_gorsel(sablon.on), _gorsel(sablon.arka))
+
+
 def yonlendirici(ayar, defter, klasor):
     r = APIRouter(prefix="/api/qsl")
     depo = SablonDeposu(klasor)
@@ -118,7 +141,7 @@ def yonlendirici(ayar, defter, klasor):
         kayit = depo.al()
         return JSONResponse({"surum": kayit.surum if kayit else None,
                              "sablon": kayit.sablon.model_dump() if kayit else None,
-                             "varsayilan": varsayilanlar()}, headers=ONBELLEK_YOK)
+                             "varsayilan": varsayilanlar(), "dosya_siniri": ISTEK_BAYT}, headers=ONBELLEK_YOK)
 
     @r.get("/{kimlik}")
     def hazirla(kimlik: int = Path(ge=1, le=2**63 - 1)):
@@ -130,15 +153,7 @@ def yonlendirici(ayar, defter, klasor):
                             headers=ONBELLEK_YOK)
 
     def dogrula_ve_uret(kimlik, ham, model):
-        try:
-            d = model.model_validate_json(ham)
-        except ValidationError as exc:
-            detay = "QSL kart isteği geçersiz"
-            for hata in exc.errors(include_input=False, include_context=False):
-                if hata["loc"][:1] == ("yerlesim",):
-                    detay = "QSL şablon alanları geçersiz veya kart sınırlarının dışında"
-                    break
-            raise HTTPException(400, detay) from None
+        d = _json_dogrula(model, ham, "QSL kart isteği geçersiz")
         qso, cagri, profil = kaynak(kimlik)
         if d.kayit != _parmak_izi(qso):
             raise HTTPException(409, "Görüşme kaydı değişti. QSL Studio’yu yeniden açın.")
@@ -149,15 +164,37 @@ def yonlendirici(ayar, defter, klasor):
         resimler = kartlar(qso, cagri, profil, d.dil, _gorsel(d.on), _gorsel(d.arka), d.yerlesim)
         return d, resimler
 
-    async def govde(istek):
+    async def govde(istek, json_hatasi="QSL kart isteği JSON olmalı", boyut_hatasi="QSL kart isteği çok büyük"):
         if istek.headers.get("content-type", "").split(";", 1)[0].strip().lower() != "application/json":
-            raise HTTPException(415, "QSL kart isteği JSON olmalı")
+            raise HTTPException(415, json_hatasi)
         ham = bytearray()
         async for parca in istek.stream():
             if len(ham) + len(parca) > ISTEK_BAYT:
-                raise HTTPException(413, "QSL kart isteği çok büyük")
+                raise HTTPException(413, boyut_hatasi)
             ham.extend(parca)
         return ham
+
+    async def sablon_govdesi(istek):
+        return await govde(istek, "QSL şablon dosyası JSON olmalı", "QSL şablon dosyası çok büyük")
+
+    def ice_aktar(ham):
+        dosya = _json_dogrula(SablonDosyasi, ham, SABLON_DOSYA_HATASI)
+        _tasinabilir_dogrula(dosya.sablon)
+        return JSONResponse(dosya.sablon.model_dump(), headers=ONBELLEK_YOK)
+
+    def disa_aktar(ham):
+        sablon = _json_dogrula(Sablon, ham, SABLON_DOSYA_HATASI)
+        _tasinabilir_dogrula(sablon)
+        dosya = SablonDosyasi(bicim=SABLON_BICIMI, sablon=sablon)
+        return JSONResponse(dosya.model_dump(), headers=ONBELLEK_YOK)
+
+    @r.post("/sablon/ice-aktar")
+    async def sablon_ice_aktar(istek: Request):
+        return await run_in_threadpool(ice_aktar, await sablon_govdesi(istek))
+
+    @r.post("/sablon/disa-aktar")
+    async def sablon_disa_aktar(istek: Request):
+        return await run_in_threadpool(disa_aktar, await sablon_govdesi(istek))
 
     def cikti(kimlik, ham):
         d, (on, arka) = dogrula_ve_uret(kimlik, ham, KartIstegi)
